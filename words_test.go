@@ -188,11 +188,11 @@ func differentialCases() []differentialCase {
 
 // TestWordWidthsAgreeOnEveryCall replays one random sequence per configuration
 // on the cache New builds, on the same configuration forced onto 8-byte words
-// and onto 4-byte words whose 4-bit count spills after 15 events, and on the
-// reference model. The sequence mixes in-order events, bursts on one bucket,
+// and onto 4-byte words whose 4-bit count spills after 15 events, on the first
+// and the last of these keyed by fingerprint, and on the reference model. The sequence mixes in-order events, bursts on one bucket,
 // out-of-order and late events, reads before and after the mark, idle keys,
 // jumps of the mark by a few windows, by more than a 4-byte word reaches and by
-// years, and sweeps. Every Store and Get must return the same on all four, and
+// years, and sweeps. Every Store and Get must return the same on all six, and
 // every 64 steps the caches must agree on Stats and on the events each key
 // retains.
 func TestWordWidthsAgreeOnEveryCall(t *testing.T) {
@@ -214,10 +214,14 @@ func requireWordWidthsAgree(t *testing.T, tc differentialCase) {
 	}
 	unit := nanosPerUnit(cfg.EpochUnit)
 	perSecond := int64(time.Second) / unit
+	fingerprinted := cfg
+	fingerprinted.FingerprintKeys = true
 	caches := []*Cache{
 		newTestCache(t, cfg),
 		newTestCacheWithLayout(t, cfg, newWideLayout(cfg.countBits())),
 		newTestCacheWithLayout(t, cfg, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
+		newTestCache(t, fingerprinted),
+		newTestCacheWithLayout(t, fingerprinted, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
 	}
 	seq := newDifferentialSequence(tc, caches[0].layout)
 	model := newWindowModel(int64(cfg.Precision/time.Second), int64(cfg.WindowSize/time.Second), caches[0].layout)
@@ -631,12 +635,7 @@ func totalTestConfig(countBits int) Config {
 // putEntry installs e as the entry of key, in a cache whose words are W.
 func putEntry[W word](t *testing.T, c *Cache, key string, e *entry[W]) {
 	t.Helper()
-	switch e := any(e).(type) {
-	case *entry[uint32]:
-		c.narrowShards[c.shardIndex(key)].keys[key] = e
-	case *entry[uint64]:
-		c.wideShards[c.shardIndex(key)].keys[key] = e
-	}
+	c.keyedShardOf(key).put(e)
 }
 
 // fullWords returns n full words of the bucket at timestamp.
