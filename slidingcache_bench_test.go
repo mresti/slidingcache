@@ -307,6 +307,162 @@ func BenchmarkMemoryFootprint(b *testing.B) {
 	}
 }
 
+// memoryWorkload is one shape of BenchmarkMemoryWorkload: keys distinct keys of
+// keyLen bytes, each receiving one event in each of buckets consecutive buckets.
+type memoryWorkload struct {
+	keys    int
+	buckets int
+	keyLen  int
+}
+
+// workloadConfig is the production configuration BenchmarkMemoryWorkload
+// models: 1s precision over a 3h window, so a key holds at most 10,800 buckets.
+func workloadConfig() Config {
+	return Config{
+		Precision:     time.Second,
+		WindowSize:    3 * time.Hour,
+		EpochUnit:     EpochInSeconds,
+		SweepInterval: time.Hour, // keep the janitor out of the measurement.
+	}
+}
+
+// BenchmarkMemoryWorkload reports the memory a cache costs per key for the
+// production workload, key strings included. Unlike BenchmarkMemoryFootprint,
+// which builds its keys before the first snapshot and keeps them alive, the keys
+// here are built inside the measured region and the benchmark drops every
+// reference to them before the final collection, so the map owns them as it
+// does in production.
+//
+// live-B/key is the heap the cache retains after a forced collection. alloc-B/key
+// is everything the cache allocated to get there, retained or garbage, without
+// the keys and the key slice the benchmark built; it is what the collector has
+// to keep up with while the cache fills. Both follow from allocation sizes alone,
+// so they do not depend on machine load. The map seeds its hash per instance,
+// though, so how a shard's map splits its tables, and with it the map's share,
+// can move a little between runs.
+//
+// The cost is that of a cache filled in order and never pruned: buckets never
+// exceeds the window, so nothing expires. ns/op is suppressed, as it would time
+// the forced collections and the key construction along with the stores.
+func BenchmarkMemoryWorkload(b *testing.B) {
+	workloads := []memoryWorkload{
+		{keys: 100_000, buckets: 1, keyLen: 36},
+		{keys: 100_000, buckets: 10, keyLen: 36},
+		{keys: 100_000, buckets: 60, keyLen: 36},
+		{keys: 100_000, buckets: 600, keyLen: 36},
+		{keys: 1_000, buckets: 10_800, keyLen: 36},
+		{keys: 100_000, buckets: 1, keyLen: 16},
+		{keys: 100_000, buckets: 10, keyLen: 16},
+	}
+	for _, w := range workloads {
+		name := fmt.Sprintf("keys=%d/buckets=%d/keylen=%d", w.keys, w.buckets, w.keyLen)
+		b.Run(name, func(b *testing.B) {
+			for range b.N {
+				measureMemoryWorkload(b, w)
+			}
+			b.ReportMetric(0, "ns/op")
+		})
+	}
+}
+
+// measureMemoryWorkload builds a cache for w and reports its cost per key. The
+// snapshots are declared up front so that none of them can be allocated between
+// two of the reads.
+func measureMemoryWorkload(b *testing.B, w memoryWorkload) {
+	b.Helper()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	c, err := New(workloadConfig())
+	if err != nil {
+		b.Fatalf("New returned error: %v", err)
+	}
+	keyBytes := fillWithOwnedKeys(b, c, w)
+
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(c)
+	_ = c.Close()
+
+	live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	allocated := int64(after.TotalAlloc-before.TotalAlloc) - keyBytes
+	b.ReportMetric(float64(live)/float64(w.keys), "live-B/key")
+	b.ReportMetric(float64(allocated)/float64(w.keys), "alloc-B/key")
+}
+
+// fillWithOwnedKeys stores w into c and returns the bytes it allocated for the
+// keys and the key slice. The slice is local, so once this returns the cache's
+// map holds the only references to the key strings.
+//
+// Each key receives all its buckets before the next key starts. The memory does
+// not depend on that order, only on each key seeing its buckets in order, which
+// fixes the appends its slice grows through, and on the order keys first reach
+// the map; production interleaves the keys instead, but filling one key at a
+// time keeps its slice in the CPU cache and runs the 600-bucket shape in less
+// than half the time. The window is wider than any shape, so starting every key
+// at the same base never makes an event late. Every Store is checked to have
+// counted its event, so a rejected or pruned bucket cannot silently shrink the
+// measurement.
+func fillWithOwnedKeys(b *testing.B, c *Cache, w memoryWorkload) int64 {
+	b.Helper()
+	const baseEpoch = 1_700_000_000
+	var beforeKeys, afterKeys runtime.MemStats
+	runtime.ReadMemStats(&beforeKeys)
+	keySet := makeOwnedKeys(w.keys, w.keyLen)
+	runtime.ReadMemStats(&afterKeys)
+
+	for _, key := range keySet {
+		for bucket := range w.buckets {
+			if got := c.Store(baseEpoch+int64(bucket), key); got != bucket+1 {
+				b.Fatalf("Store(%d, %q) = %d, want %d", baseEpoch+bucket, key, got, bucket+1)
+			}
+		}
+	}
+	return int64(afterKeys.TotalAlloc - beforeKeys.TotalAlloc)
+}
+
+// makeOwnedKeys returns n distinct, deterministic keys of keyLen bytes, each its
+// own allocation as a key decoded from a request would be. A 36-byte key is
+// formatted like a UUID; any other length is plain hex. The digits come from a
+// splitmix64 sequence so the keys look random to the map and the shard hash.
+func makeOwnedKeys(n, keyLen int) []string {
+	keys := make([]string, n)
+	buf := make([]byte, keyLen)
+	state := uint64(0)
+	for i := range keys {
+		fillKey(buf, &state)
+		keys[i] = string(buf)
+	}
+	return keys
+}
+
+// fillKey writes the next key into buf, advancing state.
+func fillKey(buf []byte, state *uint64) {
+	const hexDigits = "0123456789abcdef"
+	uuidLike := len(buf) == 36
+	var word uint64
+	for i := range buf {
+		if uuidLike && (i == 8 || i == 13 || i == 18 || i == 23) {
+			buf[i] = '-'
+			continue
+		}
+		if i%16 == 0 {
+			word = splitmix64(state)
+		}
+		buf[i] = hexDigits[word&0xf]
+		word >>= 4
+	}
+}
+
+func splitmix64(state *uint64) uint64 {
+	*state += 0x9e3779b97f4a7c15
+	z := *state
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	return z ^ (z >> 31)
+}
+
 func makeKeys(n int) []string {
 	keys := make([]string, n)
 	for i := range keys {
