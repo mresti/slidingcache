@@ -19,6 +19,11 @@ import (
 // bases.
 var testLayout = newWideLayout(defaultCountBits)
 
+// testWindowBuckets is the window, in buckets, the white-box entry tests grow
+// entries against: longer than any entry they build, so that the window never
+// bounds their growth.
+const testWindowBuckets = 1 << 20
+
 // timestamp unpacks the bucket timestamp of one of the entry's words: the base
 // plus the offset of the word from the floor of the base, which the
 // subtraction in the word's width recovers across the wrap of its low bits.
@@ -1209,7 +1214,7 @@ func TestEntryInvariantsHoldForMixedArrivals(t *testing.T) {
 
 	e := &entry[uint64]{}
 	for i, timestamp := range arrivals {
-		e.insert(testLayout, timestamp)
+		e.insert(testLayout, timestamp, testWindowBuckets)
 		requireEntryInvariants(t, e)
 
 		want := slices.Clone(arrivals[:i+1])
@@ -1227,12 +1232,12 @@ func TestEntryInvariantsHoldForMixedArrivals(t *testing.T) {
 func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
 	e := &entry[uint64]{buckets: make([]uint64, 0, 16)} // pre-grown so append cannot reallocate.
 	for _, timestamp := range []int64{1, 2, 3} {
-		e.insert(testLayout, timestamp)
+		e.insert(testLayout, timestamp, testWindowBuckets)
 	}
 	backingArray := &e.buckets[0]
 
 	for range 3 {
-		e.insert(testLayout, 3)
+		e.insert(testLayout, 3, testWindowBuckets)
 	}
 
 	requireEntryInvariants(t, e)
@@ -1246,7 +1251,7 @@ func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
 		t.Fatal("repeat of the newest bucket moved earlier buckets, want an in-place increment")
 	}
 
-	e.insert(testLayout, 4)
+	e.insert(testLayout, 4, testWindowBuckets)
 
 	requireEntryInvariants(t, e)
 	if got, want := len(e.buckets), 4; got != want {
@@ -1264,10 +1269,10 @@ func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
 func TestEntryRecordOutOfOrderIncrementsExistingBucket(t *testing.T) {
 	e := &entry[uint64]{}
 	for _, timestamp := range []int64{10, 20, 30} {
-		e.insert(testLayout, timestamp)
+		e.insert(testLayout, timestamp, testWindowBuckets)
 	}
 
-	e.insert(testLayout, 20)
+	e.insert(testLayout, 20, testWindowBuckets)
 
 	requireEntryInvariants(t, e)
 	if got, want := len(e.buckets), 3; got != want {
@@ -1277,7 +1282,7 @@ func TestEntryRecordOutOfOrderIncrementsExistingBucket(t *testing.T) {
 		t.Fatalf("count of the repeated bucket = %d, want %d", got, want)
 	}
 
-	e.insert(testLayout, 15)
+	e.insert(testLayout, 15, testWindowBuckets)
 
 	requireEntryInvariants(t, e)
 	if want := []int64{10, 15, 20, 20, 30}; !slices.Equal(e.expanded(), want) {
@@ -1378,7 +1383,7 @@ func TestEntryPruneBranches(t *testing.T) {
 	t.Run("survivors much smaller than the array are right-sized", func(t *testing.T) {
 		e := &entry[uint64]{}
 		for i := range int64(200) {
-			e.insert(testLayout, i)
+			e.insert(testLayout, i, testWindowBuckets)
 		}
 		capBefore := cap(e.buckets)
 
@@ -1481,7 +1486,7 @@ func requirePruneAndLiveCountMatchDefinition[W word](t *testing.T, l bucketLayou
 			if rng.IntN(2) == 0 {
 				span = hotBuckets
 			}
-			e.insert(l, origin+rng.Int64N(span))
+			e.insert(l, origin+rng.Int64N(span), testWindowBuckets)
 		}
 
 		cutoffs := []int64{math.MinInt64, l.maxTimestamp()}
@@ -1633,7 +1638,7 @@ func (e *entry[W]) expanded() []int64 {
 func entryWithBuckets(capacity int, timestamps ...int64) *entry[uint64] {
 	e := &entry[uint64]{buckets: make([]uint64, 0, capacity)}
 	for _, timestamp := range timestamps {
-		e.insert(testLayout, timestamp)
+		e.insert(testLayout, timestamp, testWindowBuckets)
 	}
 	return e
 }
@@ -1698,7 +1703,7 @@ func TestEntrySpillsWhenBucketIsFull(t *testing.T) {
 	t.Run("in order", func(t *testing.T) {
 		e := &entry[uint64]{buckets: []uint64{testWord(10, testLayout.maxCount)}, total: totalOf(testLayout.maxCount)}
 
-		e.insert(testLayout, 10)
+		e.insert(testLayout, 10, testWindowBuckets)
 
 		if got, want := len(e.buckets), 2; got != want {
 			t.Fatalf("buckets after filling one = %d, want %d", got, want)
@@ -1721,7 +1726,7 @@ func TestEntrySpillsWhenBucketIsFull(t *testing.T) {
 			total:   totalOf(testLayout.maxCount + 1),
 		}
 
-		e.insert(testLayout, 10)
+		e.insert(testLayout, 10, testWindowBuckets)
 
 		if got, want := len(e.buckets), 3; got != want {
 			t.Fatalf("buckets after spilling an older one = %d, want %d", got, want)
