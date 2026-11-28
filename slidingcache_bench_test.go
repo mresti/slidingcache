@@ -422,6 +422,106 @@ func fillWithOwnedKeys(b *testing.B, c *Cache, w memoryWorkload) int64 {
 	return int64(afterKeys.TotalAlloc - beforeKeys.TotalAlloc)
 }
 
+// slidingWorkload is one shape of BenchmarkMemoryWorkloadSliding: keys distinct
+// 36-byte keys, each receiving one event every period seconds, so that once the
+// window is full a key holds window/period buckets.
+type slidingWorkload struct {
+	keys   int
+	period int
+}
+
+// BenchmarkMemoryWorkloadSliding reports what BenchmarkMemoryWorkload does for a
+// cache that has been running for longer than its window: every key is filled
+// for one window and then keeps receiving events at the same rate for one more,
+// so each of its Stores prunes the bucket that has just expired and its bucket
+// array settles into the shape it keeps in production. Keys are desynchronized:
+// key k stores at the seconds congruent to k modulo period, and all keys share a
+// time line, as they do behind a single high-water mark.
+//
+// live-B/key is the heap the cache retains at the end of the slide, after a
+// forced collection, key strings included. slide-alloc-B/key is what the cache
+// allocated during the slide alone, retained or garbage: the regrowth a sliding
+// window costs once the fill is over. Every Store is checked to return the live
+// count the shape implies.
+func BenchmarkMemoryWorkloadSliding(b *testing.B) {
+	workloads := []slidingWorkload{
+		{keys: 1_000, period: 1},
+		{keys: 20_000, period: 18},
+		{keys: 100_000, period: 180},
+		{keys: 100_000, period: 1_080},
+	}
+	for _, w := range workloads {
+		name := fmt.Sprintf("keys=%d/live=%d", w.keys, slidingWindowSeconds/w.period)
+		b.Run(name, func(b *testing.B) {
+			for range b.N {
+				measureSlidingWorkload(b, w)
+			}
+			b.ReportMetric(0, "ns/op")
+		})
+	}
+}
+
+// slidingWindowSeconds is the window of workloadConfig, in seconds.
+const slidingWindowSeconds = 3 * 60 * 60
+
+func measureSlidingWorkload(b *testing.B, w slidingWorkload) {
+	b.Helper()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	c, err := New(workloadConfig())
+	if err != nil {
+		b.Fatalf("New returned error: %v", err)
+	}
+	slideAllocated := fillAndSlideWithOwnedKeys(b, c, w)
+
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(c)
+	_ = c.Close()
+
+	live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	b.ReportMetric(float64(live)/float64(w.keys), "live-B/key")
+	b.ReportMetric(float64(slideAllocated)/float64(w.keys), "slide-alloc-B/key")
+}
+
+// fillAndSlideWithOwnedKeys stores two windows of w into c, second by second,
+// and returns the bytes allocated during the second one. As in
+// fillWithOwnedKeys, the key slice is local, so once this returns the cache's
+// map holds the only references to the key strings.
+func fillAndSlideWithOwnedKeys(b *testing.B, c *Cache, w slidingWorkload) uint64 {
+	b.Helper()
+	const baseEpoch = 1_700_000_000
+	if slidingWindowSeconds%w.period != 0 {
+		b.Fatalf("period %d does not divide the window", w.period)
+	}
+	keySet := makeOwnedKeys(w.keys, 36)
+	storeSeconds(b, c, keySet, w.period, baseEpoch, 0, slidingWindowSeconds)
+	var slideStart, slideEnd runtime.MemStats
+	runtime.ReadMemStats(&slideStart)
+	storeSeconds(b, c, keySet, w.period, baseEpoch, slidingWindowSeconds, 2*slidingWindowSeconds)
+	runtime.ReadMemStats(&slideEnd)
+	return slideEnd.TotalAlloc - slideStart.TotalAlloc
+}
+
+// storeSeconds stores, for every second in [from, to), one event for each key
+// whose phase it is, and checks that each Store returns the events the key
+// has received within the window: all of them while the window fills, and
+// window/period from then on.
+func storeSeconds(b *testing.B, c *Cache, keySet []string, period int, baseEpoch int64, from, to int) {
+	b.Helper()
+	windowEvents := slidingWindowSeconds / period
+	for second := from; second < to; second++ {
+		for k := second % period; k < len(keySet); k += period {
+			want := min(second/period+1, windowEvents)
+			if got := c.Store(baseEpoch+int64(second), keySet[k]); got != want {
+				b.Fatalf("Store(%d, key %d) = %d, want %d", baseEpoch+int64(second), k, got, want)
+			}
+		}
+	}
+}
+
 // makeOwnedKeys returns n distinct, deterministic keys of keyLen bytes, each its
 // own allocation as a key decoded from a request would be. A 36-byte key is
 // formatted like a UUID; any other length is plain hex. The digits come from a
