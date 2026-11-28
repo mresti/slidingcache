@@ -13,10 +13,24 @@ import (
 	"unsafe"
 )
 
-// testLayout is the bucket layout of a Config that leaves CountBits zero, which
-// is what every test builds unless it states otherwise. The white-box tests
-// unpack buckets through it.
-var testLayout = newBucketLayout(defaultCountBits)
+// testLayout is the 8-byte word layout of a Config that leaves CountBits zero.
+// The white-box entry tests build entry[uint64] values with a zero base and
+// unpack their words through it; words_test.go covers both widths at other
+// bases.
+var testLayout = newWideLayout(defaultCountBits)
+
+// timestamp unpacks the bucket timestamp of one of the entry's words: the base
+// plus the offset of the word from the floor of the base, which the
+// subtraction in the word's width recovers across the wrap of its low bits.
+func (e *entry[W]) timestamp(l bucketLayout, w W) int64 {
+	base := l.base(e.base)
+	return base + l.offset(int64(w-W(l.floor(base))))
+}
+
+// testWord packs a bucket of testLayout.
+func testWord(timestamp int64, count int) uint64 {
+	return uint64(testLayout.floor(timestamp) | int64(count))
+}
 
 // newTestCache builds a Cache with a long sweep interval so the background
 // janitor never interferes with deterministic assertions. Tests that need
@@ -34,12 +48,78 @@ func newTestCache(t *testing.T, cfg Config) *Cache {
 	return c
 }
 
+// newTestCacheWithLayout is newTestCache with the bucket layout forced instead
+// of chosen by New, so a test can run one configuration at both word widths or
+// with a narrower count than New would pick.
+func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cache {
+	t.Helper()
+	if cfg.SweepInterval == 0 {
+		cfg.SweepInterval = time.Hour
+	}
+	if err := cfg.validate(); err != nil {
+		t.Fatalf("invalid config %+v: %v", cfg, err)
+	}
+	if window := int64(cfg.WindowSize / time.Second); window > layout.maxWindow() {
+		t.Fatalf("layout %+v does not fit a window of %d s", layout, window)
+	}
+	c, err := newCache(cfg, layout, nil)
+	if err != nil {
+		t.Fatalf("newCache(%+v) returned error: %v", cfg, err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
 func (c *Cache) totalKeys() int {
 	total := 0
-	for _, s := range c.shards {
-		total += s.size()
+	for _, size := range c.shardSizes() {
+		total += size
 	}
 	return total
+}
+
+// shardSizes returns the number of keys of each shard, in shard order.
+func (c *Cache) shardSizes() []int {
+	sizes := make([]int, 0, len(c.rejects))
+	for _, s := range c.narrowShards {
+		sizes = append(sizes, s.size())
+	}
+	for _, s := range c.wideShards {
+		sizes = append(sizes, s.size())
+	}
+	return sizes
+}
+
+// storeInShard runs the under-lock half of Store directly, skipping the
+// pre-lock checks, which is how a test reproduces a high-water mark that moved
+// between the two.
+func (c *Cache) storeInShard(key string, timestamp int64) int {
+	i := c.shardIndex(key)
+	if c.narrowShards != nil {
+		return c.narrowShards[i].store(key, timestamp, &c.highWater, c.windowSize)
+	}
+	return c.wideShards[i].store(key, timestamp, &c.highWater, c.windowSize)
+}
+
+// retainedOf reports the events and words physically retained for key, those
+// in expired buckets included, and whether the key is present at all.
+func (c *Cache) retainedOf(key string) (events, words int, ok bool) {
+	i := c.shardIndex(key)
+	if c.narrowShards != nil {
+		return retainedIn(c.narrowShards[i], key)
+	}
+	return retainedIn(c.wideShards[i], key)
+}
+
+func retainedIn[W word](s *shard[W], key string) (events, words int, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e, ok := s.keys[key]
+	if !ok {
+		return 0, 0, false
+	}
+	return e.retained(s.layout), len(e.buckets), true
 }
 
 func TestStoreOnNewKeyReturnsOneAndIncrements(t *testing.T) {
@@ -532,8 +612,8 @@ func TestValidConfigDefaults(t *testing.T) {
 	}
 	defer c.Close()
 
-	if len(c.shards) != defaultShards {
-		t.Fatalf("shard count = %d, want default %d", len(c.shards), defaultShards)
+	if got := len(c.shardSizes()); got != defaultShards {
+		t.Fatalf("shard count = %d, want default %d", got, defaultShards)
 	}
 	if c.sweepEvery != 60*time.Second {
 		t.Fatalf("sweepEvery = %s, want 60s (WindowSize default)", c.sweepEvery)
@@ -613,7 +693,7 @@ func TestSweepCompactsShrunkenMap(t *testing.T) {
 		t,
 		Config{Precision: time.Second, WindowSize: 10 * time.Second, EpochUnit: EpochInSeconds, Shards: 1},
 	)
-	shard := c.shards[0]
+	shard := c.narrowShards[0] // a 10s window gets 4-byte words.
 
 	const keys = 4000 // above mapCompactMinPeak so compaction can trigger.
 	for k := range keys {
@@ -663,11 +743,12 @@ func TestWithHashFuncRoutesByCustomHash(t *testing.T) {
 		c.Store(1000, fmt.Sprintf("key-%d", k))
 	}
 
-	if got := c.shards[0].size(); got != keys {
+	sizes := c.shardSizes()
+	if got := sizes[0]; got != keys {
 		t.Fatalf("shards[0].size() = %d, want %d", got, keys)
 	}
-	for i := 1; i < len(c.shards); i++ {
-		if got := c.shards[i].size(); got != 0 {
+	for i := 1; i < len(sizes); i++ {
+		if got := sizes[i]; got != 0 {
 			t.Fatalf("shards[%d].size() = %d, want 0", i, got)
 		}
 	}
@@ -711,15 +792,11 @@ func secondsConfig() Config {
 // those in expired buckets included, or -1 when the key is absent. It
 // distinguishes "counted as zero" from "actually removed".
 func (c *Cache) retainedEvents(key string) int {
-	s := c.shardFor(key)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	e, ok := s.keys[key]
+	events, _, ok := c.retainedOf(key)
 	if !ok {
 		return -1
 	}
-	return e.total
+	return events
 }
 
 // bucketBreadth reports how many Precision buckets are physically retained for
@@ -727,15 +804,11 @@ func (c *Cache) retainedEvents(key string) int {
 // key occupies, which the run-length encoding keeps independent of the event
 // rate.
 func (c *Cache) bucketBreadth(key string) int {
-	s := c.shardFor(key)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	e, ok := s.keys[key]
+	_, words, ok := c.retainedOf(key)
 	if !ok {
 		return -1
 	}
-	return len(e.buckets)
+	return words
 }
 
 func TestRoundUpPow2(t *testing.T) {
@@ -790,7 +863,7 @@ func TestStoreRejectsTimestampExpiredByConcurrentHighWaterAdvance(t *testing.T) 
 	c.Store(1000, "a") // HW = 1000, cutoff = 940: t=950 is alive here.
 	c.advanceHighWater(2000, c.highWater.Load())
 
-	if got := c.shardFor("a").store("a", 950, &c.highWater, c.windowSize); got != LateEvent {
+	if got := c.storeInShard("a", 950); got != LateEvent {
 		t.Fatalf("store under an advanced high-water mark = %d, want %d", got, LateEvent)
 	}
 	if got := c.retainedEvents("a"); got != 1 {
@@ -836,7 +909,7 @@ func TestFirstStoreOnFreshCacheAcceptsNegativeEpoch(t *testing.T) {
 // high-water mark against its "never stored" value, where a plain
 // HW - WindowSize subtraction would wrap around, and pins where the usable
 // epoch range now begins: math.MinInt64+1 has no representable bucket and is
-// rejected, testLayout.minTimestamp is the oldest epoch a cache accepts.
+// rejected, testLayout.minTimestamp() is the oldest epoch a cache accepts.
 func TestUnobservedHighWaterDoesNotUnderflow(t *testing.T) {
 	c := newTestCache(t, Config{Precision: time.Second, WindowSize: 60 * time.Second, EpochUnit: EpochInSeconds})
 
@@ -851,10 +924,10 @@ func TestUnobservedHighWaterDoesNotUnderflow(t *testing.T) {
 		t.Fatalf("totalKeys after sweeping a fresh cache = %d, want 0", got)
 	}
 
-	if got := c.Store(testLayout.minTimestamp, "k"); got != 1 {
+	if got := c.Store(testLayout.minTimestamp(), "k"); got != 1 {
 		t.Fatalf("Store at the oldest representable epoch = %d, want 1", got)
 	}
-	if got := c.Get(testLayout.minTimestamp, "k"); got != 1 {
+	if got := c.Get(testLayout.minTimestamp(), "k"); got != 1 {
 		t.Fatalf("Get at the oldest representable epoch = %d, want 1", got)
 	}
 	c.sweep()
@@ -948,7 +1021,7 @@ func (m *windowModel) alive(timestamp int64) bool {
 // does not fit a bucket word. It is part of the public contract, so the model
 // has to reproduce it, against the same layout, to stay comparable.
 func (m *windowModel) representable(timestamp int64) bool {
-	return timestamp >= m.layout.minTimestamp && timestamp <= m.layout.maxTimestamp
+	return timestamp >= m.layout.minTimestamp() && timestamp <= m.layout.maxTimestamp()
 }
 
 func (m *windowModel) store(epoch int64, key string) int {
@@ -1009,14 +1082,14 @@ func FuzzStoreGetInvariants(f *testing.F) {
 		// Bases at both ends of the representable bucket range, where the offsets
 		// fuzzOperand adds push some epochs past the boundary and both the cache
 		// and the model must reject them.
-		{testLayout.maxTimestamp, defaultCountBits, []byte{248, 128, 0, 252, 8, 244}},
-		{testLayout.minTimestamp + 1, defaultCountBits, []byte{0, 8, 128, 248, 4, 252}},
+		{testLayout.maxTimestamp(), defaultCountBits, []byte{248, 128, 0, 252, 8, 244}},
+		{testLayout.minTimestamp() + 1, defaultCountBits, []byte{0, 8, 128, 248, 4, 252}},
 		// The narrowest and the widest layouts, where a bucket spills after a few
 		// hundred events and where the representable range is at its smallest.
 		{1_700_000_000, minCountBits, []byte{128, 128, 128, 120, 128, 136, 128}},
-		{newBucketLayout(minCountBits).maxTimestamp, minCountBits, []byte{248, 128, 0, 252, 8, 244}},
+		{newWideLayout(minCountBits).maxTimestamp(), minCountBits, []byte{248, 128, 0, 252, 8, 244}},
 		{1_700_000_000, maxCountBits, []byte{128, 128, 120, 136, 128, 144, 128}},
-		{newBucketLayout(maxCountBits).maxTimestamp, maxCountBits, []byte{248, 128, 0, 252, 8, 244}},
+		{newWideLayout(maxCountBits).maxTimestamp(), maxCountBits, []byte{248, 128, 0, 252, 8, 244}},
 	}
 	for _, seed := range seeds {
 		f.Add(seed.base, byte(seed.countBits-minCountBits), seed.ops)
@@ -1035,9 +1108,10 @@ func foldCountBits(b byte) int {
 	return minCountBits + int(b)%widths
 }
 
-// requireModelAgreement replays ops against a cache of the given width and the
-// reference model, asserting that every return value agrees and that the live
-// counts left behind at the end do too.
+// requireModelAgreement replays ops against caches of the given CountBits and
+// the reference model: at the word width New picks for it, forced onto 8-byte
+// words, and forced onto 4-byte words with a 4-bit count, asserting that every
+// return value agrees and that the live counts left behind at the end do too.
 //
 // The base is folded into the representable bucket range, so the offsets
 // fuzzOperand adds stay well inside int64 and cannot overflow the reference
@@ -1054,32 +1128,46 @@ func requireModelAgreement(t *testing.T, countBits int, base int64, ops []byte) 
 		maxFuzzOps = 256
 	)
 
-	layout := newBucketLayout(countBits)
-	base %= layout.maxTimestamp + 1
-	if len(ops) > maxFuzzOps {
-		ops = ops[:maxFuzzOps]
-	}
-
-	c := newTestCache(t, Config{
+	cfg := Config{
 		Precision:  precision * time.Second,
 		WindowSize: windowSize * time.Second,
 		EpochUnit:  EpochInSeconds,
 		CountBits:  countBits,
-	})
-	model := newWindowModel(precision, windowSize, layout)
+	}
+	layout := cfg.bucketLayout()
+	base %= layout.maxTimestamp() + 1
+	if len(ops) > maxFuzzOps {
+		ops = ops[:maxFuzzOps]
+	}
+
+	for _, forced := range []bucketLayout{layout, newWideLayout(countBits), newNarrowLayout(countBits, fuzzNarrowCountBits)} {
+		requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
+	}
+}
+
+// fuzzNarrowCountBits is the count width of the 4-byte layout the model tests
+// force on top of the one New picks: narrow enough that a fuzzed burst fills a
+// word, so the spill into a further 4-byte word is exercised too, and at every
+// CountBits, including those New gives 8-byte words.
+const fuzzNarrowCountBits = 4
+
+func requireModelAgreementWithLayout(t *testing.T, c *Cache, layout bucketLayout, base int64, ops []byte) {
+	t.Helper()
+	const precision = 10
+	model := newWindowModel(precision, c.windowSize, layout)
 
 	for _, op := range ops {
 		key, epoch := fuzzOperand(base, op, precision)
 		if op&fuzzReadBit == 0 {
 			want := model.store(epoch, key)
 			if got := c.Store(epoch, key); got != want {
-				t.Fatalf("countBits %d: Store(%d, %s) = %d, want %d", countBits, epoch, key, got, want)
+				t.Fatalf("layout %+v: Store(%d, %s) = %d, want %d", layout, epoch, key, got, want)
 			}
 			continue
 		}
 		want := model.get(epoch, key)
 		if got := c.Get(epoch, key); got != want {
-			t.Fatalf("countBits %d: Get(%d, %s) = %d, want %d", countBits, epoch, key, got, want)
+			t.Fatalf("layout %+v: Get(%d, %s) = %d, want %d", layout, epoch, key, got, want)
 		}
 	}
 
@@ -1090,7 +1178,7 @@ func requireModelAgreement(t *testing.T, countBits int, base int64, ops []byte) 
 		key := fmt.Sprintf("key-%d", k)
 		want := model.get(model.highWater, key)
 		if got := c.Get(model.highWater, key); got != want {
-			t.Fatalf("countBits %d: final Get(%d, %s) = %d, want %d", countBits, model.highWater, key, got, want)
+			t.Fatalf("layout %+v: final Get(%d, %s) = %d, want %d", layout, model.highWater, key, got, want)
 		}
 	}
 }
@@ -1119,7 +1207,7 @@ func fuzzOperand(base int64, op byte, precision int64) (string, int64) {
 func TestEntryInvariantsHoldForMixedArrivals(t *testing.T) {
 	arrivals := []int64{10, 20, 30, 30, 30, 20, 15, 10, 40, 40, 5, 5, 25}
 
-	e := &entry{}
+	e := &entry[uint64]{}
 	for i, timestamp := range arrivals {
 		e.insert(testLayout, timestamp)
 		requireEntryInvariants(t, e)
@@ -1137,7 +1225,7 @@ func TestEntryInvariantsHoldForMixedArrivals(t *testing.T) {
 // the slice untouched, so a hot key's memory tracks elapsed time and not the
 // event rate.
 func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
-	e := &entry{buckets: make([]bucket, 0, 16)} // pre-grown so append cannot reallocate.
+	e := &entry[uint64]{buckets: make([]uint64, 0, 16)} // pre-grown so append cannot reallocate.
 	for _, timestamp := range []int64{1, 2, 3} {
 		e.insert(testLayout, timestamp)
 	}
@@ -1164,7 +1252,7 @@ func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
 	if got, want := len(e.buckets), 4; got != want {
 		t.Fatalf("buckets after a new timestamp = %d, want %d", got, want)
 	}
-	if got, want := e.total, 7; got != want {
+	if got, want := int(e.total), 7; got != want {
 		t.Fatalf("total = %d, want %d", got, want)
 	}
 }
@@ -1174,7 +1262,7 @@ func TestEntryRecordInOrderIncrementsNewestBucket(t *testing.T) {
 // increment, so jittered timestamps on a hot key cannot degrade into a memmove
 // per event.
 func TestEntryRecordOutOfOrderIncrementsExistingBucket(t *testing.T) {
-	e := &entry{}
+	e := &entry[uint64]{}
 	for _, timestamp := range []int64{10, 20, 30} {
 		e.insert(testLayout, timestamp)
 	}
@@ -1185,7 +1273,7 @@ func TestEntryRecordOutOfOrderIncrementsExistingBucket(t *testing.T) {
 	if got, want := len(e.buckets), 3; got != want {
 		t.Fatalf("buckets after repeating an older one = %d, want %d", got, want)
 	}
-	if got, want := testLayout.count(e.buckets[1]), 2; got != want {
+	if got, want := testLayout.count(int64(e.buckets[1])), 2; got != want {
 		t.Fatalf("count of the repeated bucket = %d, want %d", got, want)
 	}
 
@@ -1288,7 +1376,7 @@ func TestEntryPruneBranches(t *testing.T) {
 	})
 
 	t.Run("survivors much smaller than the array are right-sized", func(t *testing.T) {
-		e := &entry{}
+		e := &entry[uint64]{}
 		for i := range int64(200) {
 			e.insert(testLayout, i)
 		}
@@ -1352,53 +1440,78 @@ func TestGetOnFullyExpiredEntryWithoutStore(t *testing.T) {
 // cutoff, on random entries cut at every position: before the oldest bucket,
 // right after it, after the newest, and anywhere in between, so liveCount sums
 // both the expired prefix and the live suffix, as well as at the cutoffs that
-// saturate the search at either end of the representable range.
-// The narrowest layout makes the hot buckets spill, so an oldest bucket that
+// saturate the search at either end of the representable range and below the
+// entry's base. It runs at both word widths, on entries based at zero, at
+// negative timestamps, at both ends of the range and, for 4-byte words, across
+// the wrap of the low bits a word keeps.
+// The narrow-count layouts make the hot buckets spill, so an oldest bucket that
 // spans two words expires in one step, which the one-word check after the
 // oldest must not mistake for a single expired bucket.
 func TestPruneAndLiveCountMatchDefinitionAtEveryCutoff(t *testing.T) {
+	for _, tc := range propertyLayouts() {
+		for _, origin := range propertyOrigins(tc.layout, propertyTimestamps) {
+			t.Run(fmt.Sprintf("%s/origin=%d", tc.name, origin), func(t *testing.T) {
+				if tc.layout.fitsNarrowWords() {
+					requirePruneAndLiveCountMatchDefinition[uint32](t, tc.layout, origin)
+					return
+				}
+				requirePruneAndLiveCountMatchDefinition[uint64](t, tc.layout, origin)
+			})
+		}
+	}
+}
+
+// propertyTimestamps is the number of consecutive timestamps the random entries
+// of the property tests spread their events over.
+const propertyTimestamps = 64
+
+func requirePruneAndLiveCountMatchDefinition[W word](t *testing.T, l bucketLayout, origin int64) {
+	t.Helper()
 	const (
-		trials     = 100
-		timestamps = 64
+		trials     = 40
 		hotBuckets = 4
+		maxEvents  = 4 * (1<<minCountBits - 1)
 	)
-	layout := newBucketLayout(minCountBits)
-	rng := rand.New(rand.NewPCG(1, 2))
+	rng := rand.New(rand.NewPCG(1, uint64(origin)))
 
 	for trial := range trials {
-		e := &entry{}
-		for range rng.IntN(4 * layout.maxCount) {
-			span := int64(timestamps)
+		e := &entry[W]{base: l.baseFor(origin - 1)}
+		for range rng.IntN(maxEvents) {
+			span := int64(propertyTimestamps)
 			if rng.IntN(2) == 0 {
 				span = hotBuckets
 			}
-			e.insert(layout, rng.Int64N(span))
+			e.insert(l, origin+rng.Int64N(span))
 		}
 
-		for _, cutoff := range append(sequence(-1, timestamps+2), math.MinInt64, layout.maxTimestamp) {
-			want := eventsNewerThan(layout, e, cutoff)
-			if got := e.liveCount(layout, cutoff); got != want {
+		cutoffs := []int64{math.MinInt64, l.maxTimestamp()}
+		for _, offset := range sequence(-1, propertyTimestamps+2) {
+			cutoffs = append(cutoffs, origin+offset)
+		}
+		for _, cutoff := range cutoffs {
+			want := eventsNewerThan(l, e, cutoff)
+			if got := e.liveCount(l, cutoff); got != want {
 				t.Fatalf("trial %d: liveCount(%d) = %d, want %d", trial, cutoff, got, want)
 			}
 
-			pruned := &entry{buckets: slices.Clone(e.buckets), total: e.total}
-			pruned.prune(layout, cutoff)
-			if pruned.total != want || eventsNewerThan(layout, pruned, cutoff) != want {
+			pruned := &entry[W]{buckets: slices.Clone(e.buckets), total: e.total, base: e.base}
+			pruned.prune(l, cutoff)
+			if pruned.retained(l) != want || eventsNewerThan(l, pruned, cutoff) != want {
 				t.Fatalf("trial %d: prune(%d) kept total %d and %d live events, want %d of both",
-					trial, cutoff, pruned.total, eventsNewerThan(layout, pruned, cutoff), want)
+					trial, cutoff, pruned.total, eventsNewerThan(l, pruned, cutoff), want)
 			}
-			if !pruned.aliveFrom(layout, 0, cutoff) {
+			if floorBase, sinceBase := pruned.expiry(l, cutoff); !pruned.aliveFrom(l, 0, floorBase, sinceBase) {
 				t.Fatalf("trial %d: prune(%d) left an expired bucket first", trial, cutoff)
 			}
 		}
 	}
 }
 
-func eventsNewerThan(l bucketLayout, e *entry, cutoff int64) int {
+func eventsNewerThan[W word](l bucketLayout, e *entry[W], cutoff int64) int {
 	events := 0
 	for _, b := range e.buckets {
-		if l.timestamp(b) > cutoff {
-			events += l.count(b)
+		if e.timestamp(l, b) > cutoff {
+			events += l.count(int64(b))
 		}
 	}
 	return events
@@ -1460,7 +1573,7 @@ func TestStoreSameBucketBoundedMemory(t *testing.T) {
 // requireEntryInvariants asserts the invariants documented on entry: buckets
 // sorted by non-decreasing timestamp, a repeated timestamp only after a full
 // bucket, every count positive, and total equal to their sum.
-func requireEntryInvariants(t *testing.T, e *entry) {
+func requireEntryInvariants(t *testing.T, e *entry[uint64]) {
 	t.Helper()
 
 	sum := 0
@@ -1468,15 +1581,15 @@ func requireEntryInvariants(t *testing.T, e *entry) {
 		if i > 0 {
 			requireOrderedAfterPrevious(t, e, i)
 		}
-		if testLayout.count(b) < 1 {
+		if testLayout.count(int64(b)) < 1 {
 			t.Fatalf(
 				"bucket %d (timestamp %d) has count %d, want >= 1",
-				i, testLayout.timestamp(b), testLayout.count(b),
+				i, e.timestamp(testLayout, b), testLayout.count(int64(b)),
 			)
 		}
-		sum += testLayout.count(b)
+		sum += testLayout.count(int64(b))
 	}
-	if e.total != sum {
+	if e.total != totalOf(sum) {
 		t.Fatalf("total = %d, want %d (the sum of the bucket counts)", e.total, sum)
 	}
 }
@@ -1484,31 +1597,31 @@ func requireEntryInvariants(t *testing.T, e *entry) {
 // requireOrderedAfterPrevious asserts that the bucket at index sits legally
 // after its predecessor: a later timestamp, or the same one when the
 // predecessor is full and this bucket is its spill.
-func requireOrderedAfterPrevious(t *testing.T, e *entry, index int) {
+func requireOrderedAfterPrevious(t *testing.T, e *entry[uint64], index int) {
 	t.Helper()
 
 	current, previous := e.buckets[index], e.buckets[index-1]
-	if testLayout.timestamp(current) < testLayout.timestamp(previous) {
+	if e.timestamp(testLayout, current) < e.timestamp(testLayout, previous) {
 		t.Fatalf(
 			"bucket %d has timestamp %d, want >= %d",
-			index, testLayout.timestamp(current), testLayout.timestamp(previous),
+			index, e.timestamp(testLayout, current), e.timestamp(testLayout, previous),
 		)
 	}
-	if testLayout.timestamp(current) == testLayout.timestamp(previous) && !testLayout.full(previous) {
+	if e.timestamp(testLayout, current) == e.timestamp(testLayout, previous) && !testLayout.full(int64(previous)) {
 		t.Fatalf(
 			"bucket %d repeats timestamp %d after a bucket holding %d events, want a repeat only after a full one",
-			index, testLayout.timestamp(current), testLayout.count(previous),
+			index, e.timestamp(testLayout, current), testLayout.count(int64(previous)),
 		)
 	}
 }
 
 // expanded returns the entry's events as one timestamp per event, which is the
 // representation the window semantics are defined in.
-func (e *entry) expanded() []int64 {
+func (e *entry[W]) expanded() []int64 {
 	var out []int64
 	for _, b := range e.buckets {
-		for range testLayout.count(b) {
-			out = append(out, testLayout.timestamp(b))
+		for range testLayout.count(int64(b)) {
+			out = append(out, e.timestamp(testLayout, b))
 		}
 	}
 	return out
@@ -1517,8 +1630,8 @@ func (e *entry) expanded() []int64 {
 // entryWithBuckets builds an entry whose backing array has the given capacity
 // and holds one event in each of the given timestamps, so a test can pick the
 // prune branch it wants to exercise.
-func entryWithBuckets(capacity int, timestamps ...int64) *entry {
-	e := &entry{buckets: make([]bucket, 0, capacity)}
+func entryWithBuckets(capacity int, timestamps ...int64) *entry[uint64] {
+	e := &entry[uint64]{buckets: make([]uint64, 0, capacity)}
 	for _, timestamp := range timestamps {
 		e.insert(testLayout, timestamp)
 	}
@@ -1583,29 +1696,29 @@ func TestStoreSameBucketCountsEveryEvent(t *testing.T) {
 // timestamp at once.
 func TestEntrySpillsWhenBucketIsFull(t *testing.T) {
 	t.Run("in order", func(t *testing.T) {
-		e := &entry{buckets: []bucket{testLayout.newBucket(10, testLayout.maxCount)}, total: testLayout.maxCount}
+		e := &entry[uint64]{buckets: []uint64{testWord(10, testLayout.maxCount)}, total: totalOf(testLayout.maxCount)}
 
 		e.insert(testLayout, 10)
 
 		if got, want := len(e.buckets), 2; got != want {
 			t.Fatalf("buckets after filling one = %d, want %d", got, want)
 		}
-		if got, want := testLayout.timestamp(e.buckets[1]), int64(10); got != want {
+		if got, want := e.timestamp(testLayout, e.buckets[1]), int64(10); got != want {
 			t.Fatalf("timestamp of the spill bucket = %d, want %d", got, want)
 		}
-		if got, want := testLayout.count(e.buckets[1]), 1; got != want {
+		if got, want := testLayout.count(int64(e.buckets[1])), 1; got != want {
 			t.Fatalf("count of the spill bucket = %d, want %d", got, want)
 		}
-		if got, want := e.total, testLayout.maxCount+1; got != want {
+		if got, want := int(e.total), testLayout.maxCount+1; got != want {
 			t.Fatalf("total = %d, want %d", got, want)
 		}
 		requireEntryInvariants(t, e)
 	})
 
 	t.Run("out of order", func(t *testing.T) {
-		e := &entry{
-			buckets: []bucket{testLayout.newBucket(10, testLayout.maxCount), testLayout.newBucket(20, 1)},
-			total:   testLayout.maxCount + 1,
+		e := &entry[uint64]{
+			buckets: []uint64{testWord(10, testLayout.maxCount), testWord(20, 1)},
+			total:   totalOf(testLayout.maxCount + 1),
 		}
 
 		e.insert(testLayout, 10)
@@ -1613,10 +1726,10 @@ func TestEntrySpillsWhenBucketIsFull(t *testing.T) {
 		if got, want := len(e.buckets), 3; got != want {
 			t.Fatalf("buckets after spilling an older one = %d, want %d", got, want)
 		}
-		if got, want := testLayout.timestamp(e.buckets[1]), int64(10); got != want {
+		if got, want := e.timestamp(testLayout, e.buckets[1]), int64(10); got != want {
 			t.Fatalf("timestamp at index 1 = %d, want %d (the spill belongs beside its bucket)", got, want)
 		}
-		if got, want := testLayout.timestamp(e.buckets[2]), int64(20); got != want {
+		if got, want := e.timestamp(testLayout, e.buckets[2]), int64(20); got != want {
 			t.Fatalf("timestamp at index 2 = %d, want %d", got, want)
 		}
 		requireEntryInvariants(t, e)
@@ -1633,43 +1746,40 @@ func TestEntrySpillsWhenBucketIsFull(t *testing.T) {
 		if got, want := len(e.buckets), 1; got != want {
 			t.Fatalf("buckets after pruning at 10 = %d, want %d", got, want)
 		}
-		if got, want := e.total, 1; got != want {
+		if got, want := int(e.total), 1; got != want {
 			t.Fatalf("total after pruning at 10 = %d, want %d", got, want)
 		}
 		requireEntryInvariants(t, e)
 	})
 }
 
-// TestLowerBoundSaturatesOutsideRange pins that a search target outside the
-// representable bucket range saturates rather than being packed into a word,
-// where the shift would overflow and wrap the comparison around. A fresh cache
-// reaches this: its cutoff sits at math.MinInt64.
-func TestLowerBoundSaturatesOutsideRange(t *testing.T) {
+// TestFirstAliveSaturatesOutsideReach pins that a cutoff outside the entry's
+// reach saturates rather than being taken relative to its base, where it would
+// wrap around the word. A fresh cache reaches the bottom end, its cutoff sits
+// at math.MinInt64, and a key left idle while the mark moved on the top one.
+func TestFirstAliveSaturatesOutsideReach(t *testing.T) {
 	e := entryWithBuckets(4, 10, 20, 30)
 
 	cases := []struct {
 		name   string
-		target int64
+		cutoff int64
 		want   int
 	}{
 		{"far below the range", math.MinInt64, 0},
-		{"oldest representable", testLayout.minTimestamp, 0},
-		{"inside", 25, 2},
-		{"newest representable", testLayout.maxTimestamp, len(e.buckets)},
-		{"just above the range", testLayout.maxTimestamp + 1, len(e.buckets)},
-		{"far above the range", math.MaxInt64, len(e.buckets)},
+		{"oldest representable", testLayout.minTimestamp(), 0},
+		{"before the base", -1, 0},
+		{"inside", 24, 2},
+		{"newest representable", testLayout.maxTimestamp(), len(e.buckets)},
+		{"far above the range", math.MaxInt64 - 1, len(e.buckets)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := e.lowerBound(testLayout, tc.target); got != tc.want {
-				t.Fatalf("lowerBound(%d) = %d, want %d", tc.target, got, tc.want)
+			if got := e.firstAlive(testLayout, tc.cutoff); got != tc.want {
+				t.Fatalf("firstAlive(%d) = %d, want %d", tc.cutoff, got, tc.want)
 			}
 		})
 	}
 
-	if got := e.firstAlive(testLayout, math.MinInt64); got != 0 {
-		t.Fatalf("firstAlive at the cutoff of a fresh cache = %d, want 0", got)
-	}
 	if got, want := e.liveCount(testLayout, math.MinInt64), 3; got != want {
 		t.Fatalf("liveCount at the cutoff of a fresh cache = %d, want %d", got, want)
 	}
@@ -1691,9 +1801,9 @@ func TestOutOfRangeEpochIsRejectedWithoutAdvancingHighWater(t *testing.T) {
 		epoch int64
 	}{
 		{"nanoseconds fed to a seconds cache", 1_700_000_000 * int64(time.Second)},
-		{"just above the range", testLayout.maxTimestamp + 1},
+		{"just above the range", testLayout.maxTimestamp() + 1},
 		{"the largest epoch", math.MaxInt64},
-		{"just below the range", testLayout.minTimestamp - 1},
+		{"just below the range", testLayout.minTimestamp() - 1},
 		{"the smallest epoch", math.MinInt64},
 	}
 	for _, tc := range rejected {
@@ -1708,7 +1818,7 @@ func TestOutOfRangeEpochIsRejectedWithoutAdvancingHighWater(t *testing.T) {
 	if got := c.Get(1_700_000_001, "k"); got != 2 {
 		t.Fatalf("Get at a real epoch = %d, want 2", got)
 	}
-	if got := c.Get(testLayout.maxTimestamp+1, "k"); got != LateEvent {
+	if got := c.Get(testLayout.maxTimestamp()+1, "k"); got != LateEvent {
 		t.Fatalf("Get above the range = %d, want %d", got, LateEvent)
 	}
 }
@@ -1723,7 +1833,7 @@ func TestOutOfRangeEpochIsCheckedAfterUnitConversion(t *testing.T) {
 	if got := c.Store(1_700_000_000*millisPerSecond, "k"); got != 1 {
 		t.Fatalf("Store at a real epoch = %d, want 1", got)
 	}
-	if got := c.Store((testLayout.maxTimestamp+1)*millisPerSecond, "k"); got != LateEvent {
+	if got := c.Store((testLayout.maxTimestamp()+1)*millisPerSecond, "k"); got != LateEvent {
 		t.Fatalf("Store at a millisecond epoch beyond the range = %d, want %d", got, LateEvent)
 	}
 	if got := c.Store(1_700_000_001*millisPerSecond, "k"); got != 2 {
@@ -1809,7 +1919,7 @@ func TestHighWaterOnlyMovesForAcceptedStores(t *testing.T) {
 	}
 	assertHighWater(t, "a late Store")
 
-	if got := c.Store(testLayout.maxTimestamp+1, "k"); got != LateEvent {
+	if got := c.Store(testLayout.maxTimestamp()+1, "k"); got != LateEvent {
 		t.Fatalf("Store of an out-of-range epoch = %d, want %d", got, LateEvent)
 	}
 	assertHighWater(t, "an out-of-range Store")
@@ -1893,14 +2003,14 @@ func TestStatsCountsEveryPathExactlyOnce(t *testing.T) {
 			name:  "store rejected as late under the lock",
 			setup: advanceHighWater,
 			op: func(c *Cache) int {
-				return c.shardFor("k").store("k", staleEpoch, &c.highWater, c.windowSize)
+				return c.storeInShard("k", staleEpoch)
 			},
 			wantResult: LateEvent,
 			wantDelta:  Stats{Late: 1},
 		},
 		{
 			name:       "store of an unrepresentable timestamp",
-			op:         func(c *Cache) int { return c.Store(testLayout.maxTimestamp+1, "k") },
+			op:         func(c *Cache) int { return c.Store(testLayout.maxTimestamp()+1, "k") },
 			wantResult: LateEvent,
 			wantDelta:  Stats{OutOfRange: 1},
 		},
@@ -1933,7 +2043,7 @@ func TestStatsCountsEveryPathExactlyOnce(t *testing.T) {
 		},
 		{
 			name:       "get of an unrepresentable timestamp",
-			op:         func(c *Cache) int { return c.Get(testLayout.maxTimestamp+1, "k") },
+			op:         func(c *Cache) int { return c.Get(testLayout.maxTimestamp()+1, "k") },
 			wantResult: LateEvent,
 			wantDelta:  Stats{GetLate: 1},
 		},
@@ -2059,7 +2169,7 @@ func mixedEpoch(baseEpoch int64, worker, i int) int64 {
 	case 0:
 		return 0 // far behind the mark once any worker has advanced it.
 	case 1:
-		return testLayout.maxTimestamp + 1
+		return testLayout.maxTimestamp() + 1
 	case 2:
 		return baseEpoch + 1_000_000
 	default:
@@ -2104,16 +2214,16 @@ func TestStatsKeysTracksLiveKeysAndDropsAfterSweep(t *testing.T) {
 // objects, so a shard's base address may sit anywhere on a line and only the
 // separation can be guaranteed.
 func TestShardRejectsCannotShareACacheLineWithTheLock(t *testing.T) {
-	if got := unsafe.Offsetof(shard{}.rejects); got != 0 {
+	if got := unsafe.Offsetof(shard[uint32]{}.rejects); got != 0 {
 		t.Fatalf("rejects sits at offset %d, want 0 so the pad separates it from every later field", got)
 	}
 	if got := unsafe.Sizeof(shardRejects{}); got%cacheLineSize != 0 {
 		t.Fatalf("shardRejects is %d bytes, want a whole multiple of the %d-byte cache line", got, cacheLineSize)
 	}
 	for name, offset := range map[string]uintptr{
-		"mu":       unsafe.Offsetof(shard{}.mu),
-		"keys":     unsafe.Offsetof(shard{}.keys),
-		"counters": unsafe.Offsetof(shard{}.counters),
+		"mu":       unsafe.Offsetof(shard[uint32]{}.mu),
+		"keys":     unsafe.Offsetof(shard[uint32]{}.keys),
+		"counters": unsafe.Offsetof(shard[uint32]{}.counters),
 	} {
 		if offset < cacheLineSize {
 			t.Fatalf(

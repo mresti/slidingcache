@@ -2,24 +2,27 @@ package slidingcache
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
 )
 
 // TestConfigCountBitsValidation pins the accepted values of Config.CountBits and
-// the layout each of them selects, including the zero value that stands for the
-// default width.
+// the layout each of them selects for a one-minute window, including the zero
+// value that stands for the default width: 4-byte words whose count takes every
+// bit the window leaves, except at the narrowest CountBits, whose base is too
+// coarse for them.
 func TestConfigCountBitsValidation(t *testing.T) {
 	t.Run("accepted", func(t *testing.T) {
 		cases := []struct {
 			countBits int
 			want      bucketLayout
 		}{
-			{0, newBucketLayout(defaultCountBits)},
-			{minCountBits, newBucketLayout(minCountBits)},
-			{defaultCountBits, newBucketLayout(defaultCountBits)},
-			{maxCountBits, newBucketLayout(maxCountBits)},
+			{0, newNarrowLayout(defaultCountBits, 19)},
+			{minCountBits, newWideLayout(minCountBits)},
+			{defaultCountBits, newNarrowLayout(defaultCountBits, 19)},
+			{maxCountBits, newNarrowLayout(maxCountBits, 23)},
 		}
 		for _, tc := range cases {
 			t.Run(fmt.Sprint(tc.countBits), func(t *testing.T) {
@@ -32,9 +35,14 @@ func TestConfigCountBitsValidation(t *testing.T) {
 				if c.layout != tc.want {
 					t.Fatalf("layout = %+v, want %+v", c.layout, tc.want)
 				}
-				for _, s := range c.shards {
-					if s.layout != tc.want {
-						t.Fatalf("shard layout = %+v, want %+v", s.layout, tc.want)
+				for _, s := range c.narrowShards {
+					if s.layout != tc.want || !tc.want.fitsNarrowWords() {
+						t.Fatalf("4-byte shard layout = %+v, want %+v", s.layout, tc.want)
+					}
+				}
+				for _, s := range c.wideShards {
+					if s.layout != tc.want || tc.want.fitsNarrowWords() {
+						t.Fatalf("8-byte shard layout = %+v, want %+v", s.layout, tc.want)
 					}
 				}
 			})
@@ -57,99 +65,142 @@ func TestConfigCountBitsValidation(t *testing.T) {
 	})
 }
 
-// TestBucketLayoutBounds checks, for every documented width, that a layout packs
-// and unpacks the extremes of its own range and that the packed words order by
-// timestamp alone, which is what lets lowerBound compare them without unpacking.
+// TestBucketLayoutBounds checks, for every documented CountBits at both word
+// widths, the bounds a layout derives, and that the words of an entry decode
+// back to the timestamps and counts they were packed from at both ends of their
+// reach from bases across the range and on both sides of the wrap of a 4-byte
+// word, that they order by timestamp relative to the base, and that the XOR
+// checks tell their own bucket from every other in reach.
 func TestBucketLayoutBounds(t *testing.T) {
 	for _, bits := range []int{8, 12, 16, 20, 24} {
-		t.Run(fmt.Sprint(bits), func(t *testing.T) {
-			l := newBucketLayout(bits)
-
-			if got, want := l.maxCount, 1<<bits-1; got != want {
-				t.Fatalf("maxCount = %d, want %d", got, want)
-			}
-			if got, want := l.minTimestamp, int64(-1)<<(63-bits); got != want {
-				t.Fatalf("minTimestamp = %d, want %d", got, want)
-			}
-			if got, want := l.maxTimestamp, int64(1)<<(63-bits)-1; got != want {
-				t.Fatalf("maxTimestamp = %d, want %d", got, want)
-			}
-
-			requireBucketRoundTrip(t, l)
-			requireTimestampOrdersWords(t, l)
-			requireIncrementCountsOneEvent(t, l)
-			requireRangeBoundaries(t, l)
-		})
+		layouts := map[string]bucketLayout{
+			"8-byte":        newWideLayout(bits),
+			"4-byte/count4": newNarrowLayout(bits, 4),
+		}
+		if l, ok := narrowLayoutFor(bits); ok {
+			layouts["4-byte/widest"] = l
+		}
+		for name, l := range layouts {
+			t.Run(fmt.Sprintf("%d/%s", bits, name), func(t *testing.T) {
+				requireLayoutBounds(t, l, bits)
+				for _, cutoff := range layoutBoundCutoffs(l) {
+					if l.fitsNarrowWords() {
+						requireWordsDecodeFromBase[uint32](t, l, cutoff)
+					} else {
+						requireWordsDecodeFromBase[uint64](t, l, cutoff)
+					}
+				}
+				requireRangeBoundaries(t, l)
+			})
+		}
 	}
 }
 
-func requireBucketRoundTrip(t *testing.T, l bucketLayout) {
+// narrowLayoutFor returns the widest-count 4-byte layout of countBits, the one
+// New picks for the shortest windows, when there is one.
+func narrowLayoutFor(countBits int) (bucketLayout, bool) {
+	l := Config{Precision: time.Second, WindowSize: time.Second, CountBits: countBits}.bucketLayout()
+	return l, l.fitsNarrowWords()
+}
+
+func requireLayoutBounds(t *testing.T, l bucketLayout, countBits int) {
 	t.Helper()
 
-	for _, timestamp := range []int64{l.minTimestamp, -1, 0, 1_700_000_000, l.maxTimestamp} {
+	if got, want := l.maxCount, 1<<l.countBits-1; got != want {
+		t.Fatalf("maxCount = %d, want %d", got, want)
+	}
+	if got, want := l.minTimestamp(), int64(-1)<<(63-countBits); got != want {
+		t.Fatalf("minTimestamp = %d, want %d", got, want)
+	}
+	if got, want := l.maxTimestamp(), int64(1)<<(63-countBits)-1; got != want {
+		t.Fatalf("maxTimestamp = %d, want %d", got, want)
+	}
+	if got, want := l.baseShift, uint(32-countBits); got != want {
+		t.Fatalf("baseShift = %d, want %d", got, want)
+	}
+	for _, cutoff := range []int64{math.MinInt64, l.minTimestamp() - 1, l.minTimestamp(), -1, 0, l.maxTimestamp() - 1} {
+		stored := l.baseFor(cutoff)
+		base := l.base(stored)
+		if from := max(cutoff+1, l.minTimestamp()); base > from || from-base >= 1<<l.baseShift {
+			t.Fatalf("baseFor(%d) = %d, want within %d s at or below %d", cutoff, base, 1<<l.baseShift, from)
+		}
+	}
+}
+
+// layoutBoundCutoffs returns cutoffs whose bases sit at both ends of the range,
+// around zero, and with the furthest offset of their reach on either side of
+// the wrap of a 4-byte word.
+func layoutBoundCutoffs(l bucketLayout) []int64 {
+	cutoffs := []int64{
+		math.MinInt64, l.minTimestamp(), -1_000_003, -1, 0, 1_700_000_000, l.maxTimestamp() - l.maxOffset,
+	}
+	if l.fitsNarrowWords() {
+		wrap := 3 * (l.maxOffset + 1)
+		cutoffs = append(cutoffs, wrap-1, wrap-l.maxOffset/2, wrap-l.maxOffset-1)
+	}
+	return cutoffs
+}
+
+// requireWordsDecodeFromBase packs words at the timestamps an entry based under
+// cutoff can hold, from its base to the furthest offset it reaches, and checks
+// them against each other.
+func requireWordsDecodeFromBase[W word](t *testing.T, l bucketLayout, cutoff int64) {
+	t.Helper()
+
+	e := &entry[W]{base: l.baseFor(cutoff)}
+	base := l.base(e.base)
+	timestamps := []int64{base, base + 1, base + l.maxOffset/2, base + l.maxOffset - 1, base + l.maxOffset}
+	for i, timestamp := range timestamps {
 		for _, count := range []int{1, l.maxCount} {
-			b := l.newBucket(timestamp, count)
-			if got := l.timestamp(b); got != timestamp {
-				t.Fatalf("newBucket(%d, %d) unpacks to timestamp %d", timestamp, count, got)
+			w := W(l.floor(timestamp) | int64(count))
+			requireWordDecodes(t, l, e, w, timestamp, count)
+			for j, other := range timestamps {
+				if same := l.sameBucket(int64(w), int64(W(l.floor(other)))); same != (i == j) {
+					t.Fatalf("base %d: sameBucket(word of %d, floor of %d) = %t", base, timestamp, other, same)
+				}
+				accepts, want := l.accepts(int64(w), int64(W(l.floor(other)))), i == j && count < l.maxCount
+				if accepts != want {
+					t.Fatalf("base %d: word of %d with %d events accepts an event at %d: %t, want %t",
+						base, timestamp, count, other, accepts, want)
+				}
 			}
-			if got := l.count(b); got != count {
-				t.Fatalf("newBucket(%d, %d) unpacks to count %d", timestamp, count, got)
-			}
-			if got, want := l.full(b), count == l.maxCount; got != want {
-				t.Fatalf("newBucket(%d, %d).full = %t, want %t", timestamp, count, got, want)
-			}
-			if got, want := l.accepts(b, timestamp), count < l.maxCount; got != want {
-				t.Fatalf("accepts(newBucket(%d, %d), %d) = %t, want %t", timestamp, count, timestamp, got, want)
-			}
-			if l.accepts(b, timestamp-1) {
-				t.Fatalf("newBucket(%d, %d) accepts an event of another bucket", timestamp, count)
+		}
+		if i > 0 {
+			older := W(l.floor(timestamps[i-1])|int64(l.maxCount)) - W(l.floor(base))
+			newer := W(l.floor(timestamp)|1) - W(l.floor(base))
+			if older >= newer {
+				t.Fatalf(
+					"base %d: a full word of %d does not order below the first of %d",
+					base,
+					timestamps[i-1],
+					timestamp,
+				)
 			}
 		}
 	}
 }
 
-// requireTimestampOrdersWords asserts that a full count never outranks a later
-// timestamp, and that the floor of a timestamp sits at or below every word of
-// that timestamp.
-func requireTimestampOrdersWords(t *testing.T, l bucketLayout) {
+func requireWordDecodes[W word](t *testing.T, l bucketLayout, e *entry[W], w W, timestamp int64, count int) {
 	t.Helper()
 
-	timestamps := []int64{l.minTimestamp, -1, 0, 1_700_000_000, l.maxTimestamp}
-	for i := 1; i < len(timestamps); i++ {
-		older := l.newBucket(timestamps[i-1], l.maxCount)
-		newer := l.newBucket(timestamps[i], 1)
-		if older >= newer {
+	if got := e.timestamp(l, w); got != timestamp {
+		t.Fatalf("base %d: word of %d decodes to timestamp %d", l.base(e.base), timestamp, got)
+	}
+	if got := l.count(int64(w)); got != count {
+		t.Fatalf("word of %d events decodes to count %d", count, got)
+	}
+	if got, want := l.full(int64(w)), count == l.maxCount; got != want {
+		t.Fatalf("word of %d events: full = %t, want %t", count, got, want)
+	}
+	if count < l.maxCount {
+		incremented := w + 1
+		if e.timestamp(l, incremented) != timestamp || l.count(int64(incremented)) != count+1 {
 			t.Fatalf(
-				"newBucket(%d, %d) is not below newBucket(%d, 1)",
-				timestamps[i-1], l.maxCount, timestamps[i],
+				"base %d: incrementing the word of %d moved its timestamp or miscounted",
+				l.base(e.base),
+				timestamp,
 			)
 		}
-	}
-	for _, timestamp := range timestamps {
-		if got, want := l.floor(timestamp), l.newBucket(timestamp, 0); got != want {
-			t.Fatalf("floor(%d) = %d, want %d", timestamp, got, want)
-		}
-		if l.floor(timestamp) > l.newBucket(timestamp, 1) {
-			t.Fatalf("floor(%d) is above the first word of its own timestamp", timestamp)
-		}
-	}
-}
-
-// requireIncrementCountsOneEvent pins what the record methods rest on: counting
-// one more event is an increment of the whole word, which must move the count
-// and leave the timestamp alone.
-func requireIncrementCountsOneEvent(t *testing.T, l bucketLayout) {
-	t.Helper()
-
-	const timestamp = 1_700_000_000
-	counted := l.newBucket(timestamp, 1)
-	counted++
-
-	if got := l.timestamp(counted); got != timestamp {
-		t.Fatalf("timestamp after incrementing the word = %d, want %d", got, timestamp)
-	}
-	if got := l.count(counted); got != 2 {
-		t.Fatalf("count after incrementing the word = %d, want 2", got)
 	}
 }
 
@@ -160,10 +211,10 @@ func requireRangeBoundaries(t *testing.T, l bucketLayout) {
 		timestamp int64
 		want      bool
 	}{
-		{l.minTimestamp - 1, false},
-		{l.minTimestamp, true},
-		{l.maxTimestamp, true},
-		{l.maxTimestamp + 1, false},
+		{l.minTimestamp() - 1, false},
+		{l.minTimestamp(), true},
+		{l.maxTimestamp(), true},
+		{l.maxTimestamp() + 1, false},
 	}
 	for _, tc := range cases {
 		if got := l.inRange(tc.timestamp); got != tc.want {
@@ -212,7 +263,7 @@ func TestCountBitsSpillAcrossLayouts(t *testing.T) {
 				t.Fatalf("words retained after the spilled bucket expired = %d, want 1", got)
 			}
 
-			if got := c.Store(c.layout.maxTimestamp+1, "k"); got != LateEvent {
+			if got := c.Store(c.layout.maxTimestamp()+1, "k"); got != LateEvent {
 				t.Fatalf("Store above the representable range = %d, want %d", got, LateEvent)
 			}
 			if got := c.Store(expired, "k"); got != 2 {
@@ -235,8 +286,8 @@ func TestStoreGetMatchModelAcrossCountBits(t *testing.T) {
 
 	for _, bits := range []int{minCountBits, defaultCountBits, maxCountBits} {
 		t.Run(fmt.Sprint(bits), func(t *testing.T) {
-			layout := newBucketLayout(bits)
-			for _, base := range []int64{1_700_000_000, layout.maxTimestamp, layout.minTimestamp + 1} {
+			layout := newWideLayout(bits)
+			for _, base := range []int64{1_700_000_000, layout.maxTimestamp(), layout.minTimestamp() + 1} {
 				t.Run(fmt.Sprint(base), func(t *testing.T) {
 					requireModelAgreement(t, bits, base, ops)
 				})
