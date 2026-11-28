@@ -2236,6 +2236,41 @@ func TestShardRejectsCannotShareACacheLineWithTheLock(t *testing.T) {
 	}
 }
 
+// TestCacheKeepsReadOnlyFieldsOffTheHighWaterLine pins the split the
+// concurrent Store cost depends on: every field Store and Get read but never
+// write lies in the first half of the struct, highWater and the shard routing
+// in the second, and the struct stays 256 bytes so the allocator's size class
+// keeps the halves on separate cache lines. One added field would silently
+// move Cache to another size class.
+func TestCacheKeepsReadOnlyFieldsOffTheHighWaterLine(t *testing.T) {
+	var c Cache
+	if got := unsafe.Sizeof(c); got != 2*cacheHalfSize {
+		t.Fatalf("Cache is %d bytes, want %d so it stays in a size class aligned to its halves", got, 2*cacheHalfSize)
+	}
+	for name, end := range map[string]uintptr{
+		"precision":     unsafe.Offsetof(c.precision) + unsafe.Sizeof(c.precision),
+		"windowSize":    unsafe.Offsetof(c.windowSize) + unsafe.Sizeof(c.windowSize),
+		"bucketDiv":     unsafe.Offsetof(c.bucketDiv) + unsafe.Sizeof(c.bucketDiv),
+		"maxFutureSkew": unsafe.Offsetof(c.maxFutureSkew) + unsafe.Sizeof(c.maxFutureSkew),
+		"layout":        unsafe.Offsetof(c.layout) + unsafe.Sizeof(c.layout),
+		"rejects":       unsafe.Offsetof(c.rejects) + unsafe.Sizeof(c.rejects),
+	} {
+		if end > cacheHalfSize {
+			t.Fatalf("%s ends at offset %d, past the read-only first %d bytes", name, end, cacheHalfSize)
+		}
+	}
+	for name, offset := range map[string]uintptr{
+		"narrowShards": unsafe.Offsetof(c.narrowShards),
+		"shardMask":    unsafe.Offsetof(c.shardMask),
+		"highWater":    unsafe.Offsetof(c.highWater),
+		"hash":         unsafe.Offsetof(c.hash),
+	} {
+		if offset < cacheHalfSize {
+			t.Fatalf("%s sits at offset %d, among the read-only first %d bytes", name, offset, cacheHalfSize)
+		}
+	}
+}
+
 // fakeClock is a deterministic Config.Clock. Tests move it by hand and can
 // assert how often the cache consulted it, which is how the "no clock call per
 // Store in steady state" property is pinned down.

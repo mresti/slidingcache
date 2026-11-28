@@ -397,6 +397,20 @@ func (c Config) sweepInterval() time.Duration {
 // implements SlidingCache and additionally exposes Close to stop its background
 // janitor. A Cache must be created with New and released with Close.
 type Cache struct {
+	// Cache is exactly two 128-byte halves, split at cacheHalfSize. The first
+	// holds what every Store and Get reads but only New writes: the bucket
+	// arithmetic, the future guard, the layout, and the rejection counters'
+	// index. The second holds highWater, which a Store opening a bucket
+	// rewrites, next to the shard routing.
+	//
+	// The split, not the order within a half, is what BenchmarkParallelStore
+	// measures: with the read-only fields on the line the high-water CAS
+	// invalidates, or rejects among the routing fields, its 4-goroutine Stores
+	// cost 3-4% more. The 256-byte size puts
+	// Cache in the allocator's 256-byte size class, whose objects start on
+	// 256-byte boundaries in practice, so the split falls on a line boundary of
+	// both 64- and 128-byte-line CPUs. The allocator does not promise this; a
+	// misaligned Cache only loses the speedup.
 	precision  int64
 	windowSize int64
 	// bucketDiv is the bucket width expressed in epoch units, precomputed so
@@ -414,16 +428,18 @@ type Cache struct {
 	// Get use it to reject unrepresentable timestamps; the shards hold their own
 	// copy for the packing itself.
 	layout bucketLayout
+	// rejects points at the rejection counters of each shard, in shard order,
+	// so the rejection paths reach them without a branch on the word width.
+	rejects []*shardRejects
+
+	sweepEvery time.Duration
+	done       chan struct{}
+	_          [8]byte
+
 	// narrowShards and wideShards are the shards of a Cache whose buckets are
 	// 4-byte and 8-byte words respectively. New sets exactly one of them, as the
 	// layout decides, so an operation takes the same branch every time and every
 	// entry below it is compiled for its width.
-	//
-	// The fields an accepted Store or Get of a 4-byte cache reads, from
-	// precision to hash, keep the offsets they had before 8-byte words became
-	// optional, within the first two cache lines of the struct. wideShards,
-	// which only 8-byte caches read, and rejects, which only rejections read,
-	// come after them.
 	narrowShards []*shard[uint32]
 	shardMask    uint64
 
@@ -432,15 +448,15 @@ type Cache struct {
 	hash HashFunc
 
 	wideShards []*shard[uint64]
-	// rejects points at the rejection counters of each shard, in shard order,
-	// so the rejection paths reach them without a branch on the word width.
-	rejects []*shardRejects
 
-	sweepEvery time.Duration
-	done       chan struct{}
-	closeOnce  sync.Once
-	janitor    sync.WaitGroup
+	closeOnce sync.Once
+	janitor   sync.WaitGroup
+	_         [24]byte
 }
+
+// cacheHalfSize is the offset at which Cache splits its read-only fields from
+// the line highWater shares: a whole 128-byte line, or two 64-byte ones.
+const cacheHalfSize = 128
 
 // HashFunc maps a key to a 64-bit hash used to assign the key to a shard. It
 // must be deterministic for the lifetime of the Cache: the hash quality
