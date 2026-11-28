@@ -308,11 +308,13 @@ func BenchmarkMemoryFootprint(b *testing.B) {
 }
 
 // memoryWorkload is one shape of BenchmarkMemoryWorkload: keys distinct keys of
-// keyLen bytes, each receiving one event in each of buckets consecutive buckets.
+// keyLen bytes, each receiving one event in each of buckets consecutive buckets,
+// in a cache that keeps the keys or, with fingerprintKeys, their fingerprints.
 type memoryWorkload struct {
-	keys    int
-	buckets int
-	keyLen  int
+	keys            int
+	buckets         int
+	keyLen          int
+	fingerprintKeys bool
 }
 
 // workloadConfig is the production configuration BenchmarkMemoryWorkload
@@ -343,7 +345,8 @@ func workloadConfig() Config {
 //
 // The cost is that of a cache filled in order and never pruned: buckets never
 // exceeds the window, so nothing expires. ns/op is suppressed, as it would time
-// the forced collections and the key construction along with the stores.
+// the forced collections and the key construction along with the stores. The
+// rows ending in /fingerprint repeat a shape with Config.FingerprintKeys.
 func BenchmarkMemoryWorkload(b *testing.B) {
 	workloads := []memoryWorkload{
 		{keys: 100_000, buckets: 1, keyLen: 36},
@@ -353,9 +356,17 @@ func BenchmarkMemoryWorkload(b *testing.B) {
 		{keys: 1_000, buckets: 10_800, keyLen: 36},
 		{keys: 100_000, buckets: 1, keyLen: 16},
 		{keys: 100_000, buckets: 10, keyLen: 16},
+		{keys: 100_000, buckets: 1, keyLen: 36, fingerprintKeys: true},
+		{keys: 100_000, buckets: 10, keyLen: 36, fingerprintKeys: true},
+		{keys: 1_000, buckets: 10_800, keyLen: 36, fingerprintKeys: true},
+		{keys: 100_000, buckets: 1, keyLen: 16, fingerprintKeys: true},
+		{keys: 100_000, buckets: 10, keyLen: 16, fingerprintKeys: true},
 	}
 	for _, w := range workloads {
 		name := fmt.Sprintf("keys=%d/buckets=%d/keylen=%d", w.keys, w.buckets, w.keyLen)
+		if w.fingerprintKeys {
+			name += "/fingerprint"
+		}
 		b.Run(name, func(b *testing.B) {
 			for range b.N {
 				measureMemoryWorkload(b, w)
@@ -374,7 +385,9 @@ func measureMemoryWorkload(b *testing.B, w memoryWorkload) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 
-	c, err := New(workloadConfig())
+	cfg := workloadConfig()
+	cfg.FingerprintKeys = w.fingerprintKeys
+	c, err := New(cfg)
 	if err != nil {
 		b.Fatalf("New returned error: %v", err)
 	}
@@ -776,6 +789,72 @@ func BenchmarkStoreSteadyStateWithSkew(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				c.Store(int64(i), keySet[i%keys])
+			}
+		})
+	}
+}
+
+// BenchmarkStoreFingerprint and BenchmarkGetFingerprint time the rows of the
+// README's FingerprintKeys table, each in both modes, so the two columns come
+// from one binary. Keys of 9 bytes are those of StoreManyKeys; 36-byte keys are
+// UUID-like, where the default mode's FNV-1a costs more than the two maphash
+// passes of a fingerprint.
+func BenchmarkStoreFingerprint(b *testing.B) {
+	const keys = 100_000
+	for _, fingerprint := range []bool{false, true} {
+		for _, keyLen := range []int{9, 36} {
+			b.Run(fmt.Sprintf("fingerprint=%t/keylen=%d", fingerprint, keyLen), func(b *testing.B) {
+				cfg := benchConfig()
+				cfg.FingerprintKeys = fingerprint
+				c := newBenchCache(b, cfg)
+				keySet := makeKeys(keys)
+				if keyLen != 9 {
+					keySet = makeOwnedKeys(keys, keyLen)
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					c.Store(int64(i), keySet[i%keys])
+				}
+			})
+		}
+		b.Run(fmt.Sprintf("fingerprint=%t/hotkey", fingerprint), func(b *testing.B) {
+			const (
+				baseEpoch     = 1_700_000_000 * int64(time.Second)
+				nanosPerEvent = 50_000
+			)
+			c := newBenchCache(b, Config{
+				Precision:       time.Second,
+				WindowSize:      300 * time.Second,
+				EpochUnit:       EpochInNanos,
+				SweepInterval:   time.Hour,
+				FingerprintKeys: fingerprint,
+			})
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := range b.N {
+				c.Store(baseEpoch+int64(i)*nanosPerEvent, "hot")
+			}
+		})
+	}
+}
+
+func BenchmarkGetFingerprint(b *testing.B) {
+	const (
+		keys      = 100_000
+		liveEpoch = 1_000_000
+	)
+	for _, fingerprint := range []bool{false, true} {
+		b.Run(fmt.Sprintf("fingerprint=%t", fingerprint), func(b *testing.B) {
+			cfg := benchConfig()
+			cfg.FingerprintKeys = fingerprint
+			c := newBenchCache(b, cfg)
+			keySet := makeKeys(keys)
+			populate(c, keySet)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				c.Get(liveEpoch, keySet[i%keys])
 			}
 		})
 	}

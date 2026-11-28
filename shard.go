@@ -9,8 +9,9 @@ import (
 // shard is an independently locked partition of the key space. Keys are assigned
 // to shards by a hash of the key, so operations on different shards proceed
 // concurrently. Its entries hold their buckets in words of type W, the width New
-// picked for the Cache.
-type shard[W word] struct {
+// picked for the Cache, and its map is keyed by K: the key itself, or its
+// fingerprint when Config.FingerprintKeys is set.
+type shard[W word, K shardKey] struct {
 	// rejects comes first, and is padded to a whole cache line, so the atomic
 	// writes of the rejection paths never invalidate the line holding mu and
 	// keys, which every accepted operation touches.
@@ -20,7 +21,7 @@ type shard[W word] struct {
 	// allows: the increments then dirty the line the lock has already taken.
 	mu       sync.Mutex
 	counters shardCounters
-	keys     map[string]*entry[W]
+	keys     map[K]*entry[W]
 	peak     int // largest observed len(keys) since the last map compaction.
 	// layout is a copy of the Cache's bucket layout, held here so the hot path
 	// reads it from the shard it has already loaded. It is read-only, so it comes
@@ -63,17 +64,22 @@ type shardCounters struct {
 // a path that is never hot.
 const cacheLineSize = 64
 
-func newShards[W word](count int, layout bucketLayout, windowBuckets int) []*shard[W] {
-	shards := make([]*shard[W], count)
+// shardKey is what a shard's map is keyed by.
+type shardKey interface {
+	string | fingerprint
+}
+
+func newShards[W word, K shardKey](count int, layout bucketLayout, windowBuckets int) []*shard[W, K] {
+	shards := make([]*shard[W, K], count)
 	for i := range shards {
-		shards[i] = &shard[W]{layout: layout, windowBuckets: windowBuckets, keys: make(map[string]*entry[W])}
+		shards[i] = &shard[W, K]{layout: layout, windowBuckets: windowBuckets, keys: make(map[K]*entry[W])}
 	}
 	return shards
 }
 
 // rejectsOf returns a pointer to the rejection counters of each shard, in
 // shard order.
-func rejectsOf[W word](shards []*shard[W]) []*shardRejects {
+func rejectsOf[W word, K shardKey](shards []*shard[W, K]) []*shardRejects {
 	rejects := make([]*shardRejects, len(shards))
 	for i, s := range shards {
 		rejects[i] = &s.rejects
@@ -90,7 +96,7 @@ func rejectsOf[W word](shards []*shard[W]) []*shardRejects {
 // before the lock can be stale, because a concurrent Store may advance the
 // high-water mark in between and turn an apparently live timestamp into an
 // expired one.
-func (s *shard[W]) store(key string, timestamp int64, highWater *atomic.Int64, windowSize int64) int {
+func (s *shard[W, K]) store(key K, timestamp int64, highWater *atomic.Int64, windowSize int64) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -127,7 +133,7 @@ func (s *shard[W]) store(key string, timestamp int64, highWater *atomic.Int64, w
 // count returns the key's live count without mutating the shard. Cleanup of
 // expired buckets and empty keys happens on the next Store to the key and in
 // the janitor sweep. It returns 0 for an absent key.
-func (s *shard[W]) count(key string, cutoff int64) int {
+func (s *shard[W, K]) count(key K, cutoff int64) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -146,7 +152,7 @@ func (s *shard[W]) count(key string, cutoff int64) int {
 // sweep prunes every key in the shard, deletes the keys left without a single
 // retained event, which are those left without a bucket, and compacts the
 // backing map when it has shrunk substantially since its peak.
-func (s *shard[W]) sweep(cutoff int64) {
+func (s *shard[W, K]) sweep(cutoff int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -159,7 +165,7 @@ func (s *shard[W]) sweep(cutoff int64) {
 	s.compactIfSparse()
 }
 
-func (s *shard[W]) trackPeak() {
+func (s *shard[W, K]) trackPeak() {
 	if len(s.keys) > s.peak {
 		s.peak = len(s.keys)
 	}
@@ -169,18 +175,18 @@ func (s *shard[W]) trackPeak() {
 // key count has fallen well below the observed peak. Go maps never shrink their
 // bucket arrays on their own, so this returns memory to the garbage collector
 // after bursts of short-lived keys.
-func (s *shard[W]) compactIfSparse() {
+func (s *shard[W, K]) compactIfSparse() {
 	live := len(s.keys)
 	if s.peak <= mapCompactMinPeak || live >= s.peak/2 {
 		return
 	}
-	compacted := make(map[string]*entry[W], live)
+	compacted := make(map[K]*entry[W], live)
 	maps.Copy(compacted, s.keys)
 	s.keys = compacted
 	s.peak = live
 }
 
-func (s *shard[W]) size() int {
+func (s *shard[W, K]) size() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.keys)
@@ -189,7 +195,7 @@ func (s *shard[W]) size() int {
 // addTo accumulates this shard's counters into stats. The atomics and the
 // lock-guarded fields are read in one pass so a shard is visited once, and
 // len(keys) is read under the lock that already has to be taken.
-func (s *shard[W]) addTo(stats *Stats) {
+func (s *shard[W, K]) addTo(stats *Stats) {
 	stats.OutOfRange += s.rejects.outOfRange.Load()
 	stats.Late += s.rejects.late.Load()
 	stats.Future += s.rejects.future.Load()
