@@ -1,0 +1,28 @@
+# go go1.27.3 | Apple M2 | 8 cores | commit 00c9d48 (perf/exact-ram-f0-memory-bench) | 2026-11-28T15:47Z
+goos: darwin
+goarch: arm64
+pkg: github.com/mresti/slidingcache
+cpu: Apple M2
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36-8         	       1	       110.0 alloc-B/key	       123.1 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36-8         	       1	       109.9 alloc-B/key	       123.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36-8         	       1	       109.9 alloc-B/key	       123.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36-8        	       1	       349.9 alloc-B/key	       243.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36-8        	       1	       349.9 alloc-B/key	       243.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36-8        	       1	       349.9 alloc-B/key	       243.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36-8        	       1	      1118 alloc-B/key	       627.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36-8        	       1	      1118 alloc-B/key	       627.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36-8        	       1	      1118 alloc-B/key	       627.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36-8       	       1	     15070 alloc-B/key	      6899 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36-8       	       1	     15070 alloc-B/key	      6899 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36-8       	       1	     15070 alloc-B/key	      6899 live-B/key
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36-8       	       1	    357757 alloc-B/key	     98438 live-B/key
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36-8       	       1	    357757 alloc-B/key	     98437 live-B/key
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36-8       	       1	    357757 alloc-B/key	     98438 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16-8         	       1	       109.9 alloc-B/key	        90.99 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16-8         	       1	       109.9 alloc-B/key	        90.99 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16-8         	       1	       109.9 alloc-B/key	        90.99 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16-8        	       1	       349.9 alloc-B/key	       211.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16-8        	       1	       349.9 alloc-B/key	       211.0 live-B/key
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16-8        	       1	       349.9 alloc-B/key	       211.0 live-B/key
+PASS
+ok  	github.com/mresti/slidingcache	11.269s
