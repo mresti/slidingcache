@@ -32,7 +32,8 @@ import (
 // base's, which Config.compactLayout ensures.
 //
 // It has the fields of entry[uint16] in the same order, so that a compactShard
-// keeps it in the map of a shard[uint16, string] and casts it (see asCompact).
+// or a compactFingerprintShard keeps it in the map of its shard[uint16, K] and
+// casts it (see asCompact).
 // The invariants of entry hold, read in buckets, except that a bucket spans a
 // run of words and the array also holds the header and the directory.
 type compactEntry struct {

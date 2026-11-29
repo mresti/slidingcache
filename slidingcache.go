@@ -24,14 +24,13 @@
 // Events that share a truncated timestamp are counted individually but stored
 // once, as a bucket holding their number, so a key's memory is bounded by
 // WindowSize/Precision buckets regardless of its event rate. Up to a window of
-// 19 hours, where 4-byte words fit and unless keys are fingerprinted (see
-// Config.CountBits), a bucket takes 2 bytes per digit of its count, in a base
-// the window sets: at 3 hours, 2 bytes up to 63 events, 4 up to 4,095 and 6 up
-// to 262,143. Otherwise a bucket is a single word packing the timestamp and the
-// count: 4 bytes when the window is short enough, up to 12 days with the
-// default Config.CountBits, and 8 bytes otherwise. How an 8-byte word splits
-// between the two, and therefore the range of epochs the cache accepts whatever
-// the width, follows from CountBits.
+// 19 hours, where 4-byte words fit (see Config.CountBits), a bucket takes 2
+// bytes per digit of its count, in a base the window sets: at 3 hours, 2 bytes
+// up to 63 events, 4 up to 4,095 and 6 up to 262,143. Otherwise a bucket is a
+// single word packing the timestamp and the count: 4 bytes when the window is
+// short enough, up to 12 days with the default Config.CountBits, and 8 bytes
+// otherwise. How an 8-byte word splits between the two, and therefore the
+// range of epochs the cache accepts whatever the width, follows from CountBits.
 //
 // # Out-of-order and late events
 //
@@ -272,14 +271,14 @@ type Config struct {
 	// a key taking more than twice that count per bucket uses more memory than
 	// 8-byte words would.
 	//
-	// Where 4-byte words fit, keys are not fingerprinted and the window is at
-	// most 69,631 seconds (19 hours), New stores the buckets in compact 2-byte
-	// words instead. Each key's words share one array, divided into blocks of
-	// 2^b seconds, b the smallest that the window fills at most 16 times; a word
-	// holds a bucket's offset in its block and a digit of 16-b bits of its
-	// count, and a bucket takes as many words as its count has digits. A key
-	// also pays 4 bytes for the array's header and 2 for each block its buckets
-	// span. The block follows from the window alone:
+	// Where 4-byte words fit and the window is at most 69,631 seconds
+	// (19 hours), New stores the buckets in compact 2-byte words instead,
+	// whether or not keys are fingerprinted. Each key's words share one array,
+	// divided into blocks of 2^b seconds, b the smallest that the window fills
+	// at most 16 times; a word holds a bucket's offset in its block and a digit
+	// of 16-b bits of its count, and a bucket takes as many words as its count
+	// has digits. A key also pays 4 bytes for the array's header and 2 for each
+	// block its buckets span. The block follows from the window alone:
 	//
 	//	WindowSize                     | block   | digit bits | events per bucket in 1 / 2 / 3 words
 	//	-------------------------------+---------+------------+-------------------------------------
@@ -301,8 +300,8 @@ type Config struct {
 	// Store: a 36-byte key saves 48 bytes of heap, a 16-byte key 16, and the
 	// shard maps hold no pointer in their keys. The fingerprint is two
 	// hash/maphash passes over the key, under two seeds drawn for each Cache.
-	// The mode keeps 4-byte words where the default stores compact ones (see
-	// CountBits), so past a few buckets per key it costs more memory.
+	// The buckets take the words they take in the default mode (see CountBits),
+	// so the mode saves the same bytes per key whatever the buckets.
 	//
 	// Every result is the one the default mode returns except when two keys held
 	// at the same time share a fingerprint. Such keys may count as one: Store and
@@ -416,12 +415,13 @@ func (c Config) bucketLayout() bucketLayout {
 	return newWideLayout(countBits)
 }
 
-// wordLayout returns the layout New gives the cache's buckets: the compact
-// layout when the window has one, Config.bucketLayout gives it 4-byte words and
-// keys are not fingerprinted, the layout of Config.bucketLayout otherwise.
+// wordLayout returns the layout New gives the cache's buckets, whether or not
+// keys are fingerprinted: the compact layout when the window has one and
+// Config.bucketLayout gives it 4-byte words, the layout of Config.bucketLayout
+// otherwise.
 func (c Config) wordLayout() bucketLayout {
 	layout := c.bucketLayout()
-	if c.FingerprintKeys || !layout.fitsNarrowWords() {
+	if !layout.fitsNarrowWords() {
 		return layout
 	}
 	if compact, ok := c.compactLayout(); ok {
@@ -619,24 +619,16 @@ func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 }
 
 // buildShards sets the one shard slice the mode and the layout call for, and
-// the rejection counters' index over it. A fingerprinted cache never gets a
-// compact layout (see Config.wordLayout).
+// the rejection counters' index over it.
 func (c *Cache) buildShards(fingerprintKeys bool, shardCount int, layout bucketLayout) {
 	windowBuckets := int((c.windowSize + c.precision - 1) / c.precision)
-	narrow := layout.fitsNarrowWords()
 	switch {
-	case !fingerprintKeys && layout.fitsCompactWords():
+	case fingerprintKeys:
+		c.fingerprinted, c.rejects = newFingerprintedShards(shardCount, layout, windowBuckets)
+	case layout.fitsCompactWords():
 		c.compactShards = newCompactShards(shardCount, layout, windowBuckets)
 		c.rejects = rejectsOf(c.compactShards)
-	case fingerprintKeys && narrow:
-		shards := newShards[uint32, fingerprint](shardCount, layout, windowBuckets)
-		c.fingerprinted = &fingerprintedShards{fingerprint: newKeyFingerprinter(), narrow: shards}
-		c.rejects = rejectsOf(shards)
-	case fingerprintKeys:
-		shards := newShards[uint64, fingerprint](shardCount, layout, windowBuckets)
-		c.fingerprinted = &fingerprintedShards{fingerprint: newKeyFingerprinter(), wide: shards}
-		c.rejects = rejectsOf(shards)
-	case narrow:
+	case layout.fitsNarrowWords():
 		c.narrowShards = newShards[uint32, string](shardCount, layout, windowBuckets)
 		c.rejects = rejectsOf(c.narrowShards)
 	default:

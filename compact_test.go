@@ -98,27 +98,80 @@ func encodeCompact(l bucketLayout, base int32, buckets []compactBucket) *compact
 }
 
 // compactEntryOf returns the compact entry of key in c, which holds compact
-// shards.
+// shards, keyed by the key string or by its fingerprint.
 func compactEntryOf(t *testing.T, c *Cache, key string) (*compactEntry, bucketLayout) {
 	t.Helper()
-	if c.compactShards == nil {
-		t.Fatalf("cache with layout %+v holds no compact shards", c.layout)
+	var e *entry[uint16]
+	var ok bool
+	switch {
+	case c.compactShards != nil:
+		e, ok = c.compactShards[c.shardIndex(key)].keys[key]
+	case c.fingerprinted != nil && c.fingerprinted.compact != nil:
+		fp, i := c.fingerprintRoute(key)
+		e, ok = c.fingerprinted.compact[i].keys[fp]
+	default:
+		t.Fatalf("cache with %s holds no compact shards", c.describe())
 	}
-	s := c.compactShards[c.shardIndex(key)]
-	e, ok := s.keys[key]
 	if !ok {
 		t.Fatalf("key %q not held", key)
 	}
-	return asCompact(e), s.layout
+	return asCompact(e), c.layout
+}
+
+// forEachCompactEntry calls visit with every entry of the compact shards of c,
+// in either key mode.
+func forEachCompactEntry(c *Cache, visit func(l bucketLayout, e *compactEntry)) {
+	for _, s := range c.compactShards {
+		visitCompactEntries(&s.shard, visit)
+	}
+	if f := c.fingerprinted; f != nil {
+		for _, s := range f.compact {
+			visitCompactEntries(&s.shard, visit)
+		}
+	}
+}
+
+func visitCompactEntries[K shardKey](s *shard[uint16, K], visit func(l bucketLayout, e *compactEntry)) {
+	for _, e := range s.keys {
+		visit(s.layout, asCompact(e))
+	}
+}
+
+func holdsCompactShards(c *Cache) bool {
+	return c.compactShards != nil || c.fingerprinted != nil && c.fingerprinted.compact != nil
 }
 
 func newCompactTestCache(t *testing.T, cfg Config, layout bucketLayout) *Cache {
 	t.Helper()
 	c := newTestCacheWithLayout(t, cfg, layout)
-	if c.compactShards == nil {
+	if !holdsCompactShards(c) {
 		t.Fatalf("layout %+v did not build compact shards", layout)
 	}
 	return c
+}
+
+// newCompactTestCachesInBothKeyModes returns a cache of cfg for every layout of
+// compactTestLayouts, first with keys held as strings, then fingerprinted.
+func newCompactTestCachesInBothKeyModes(t *testing.T, cfg Config) []*Cache {
+	t.Helper()
+	var caches []*Cache
+	for _, fingerprintKeys := range []bool{false, true} {
+		cfg.FingerprintKeys = fingerprintKeys
+		for _, layout := range compactTestLayouts(cfg) {
+			caches = append(caches, newCompactTestCache(t, cfg, layout))
+		}
+	}
+	return caches
+}
+
+// inBothKeyModes runs test on cfg as two subtests, with keys held as strings
+// and with Config.FingerprintKeys.
+func inBothKeyModes(t *testing.T, cfg Config, test func(t *testing.T, cfg Config)) {
+	t.Helper()
+	for _, fingerprintKeys := range []bool{false, true} {
+		cfg.FingerprintKeys = fingerprintKeys
+		t.Run(fmt.Sprintf("fingerprint=%t", fingerprintKeys), func(t *testing.T) { test(t, cfg) })
+	}
 }
 
 func compactWindowConfig(window int64) Config {
@@ -151,28 +204,30 @@ func TestCompactCountTakesOneWordPerDigit(t *testing.T) {
 	if !ok || layout.blockShift() != 10 || layout.countBits != 6 {
 		t.Fatalf("layout = %+v, want blocks of 1,024 s and 6-bit digits", layout)
 	}
-	wantWords := map[int]int{1: 1, 63: 1, 64: 2, 4_095: 2, 4_096: 3, 262_143: 3, 262_144: 4}
-	c := newTestCache(t, cfg)
-	const second = 1_700_000_000
-	for events := 1; events <= 262_144; events++ {
-		if got := c.Store(second, "hot"); got != events {
-			t.Fatalf("Store %d = %d", events, got)
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		wantWords := map[int]int{1: 1, 63: 1, 64: 2, 4_095: 2, 4_096: 3, 262_143: 3, 262_144: 4}
+		c := newTestCache(t, cfg)
+		const second = 1_700_000_000
+		for events := 1; events <= 262_144; events++ {
+			if got := c.Store(second, "hot"); got != events {
+				t.Fatalf("Store %d = %d", events, got)
+			}
+			want, check := wantWords[events]
+			if !check {
+				continue
+			}
+			e, l := compactEntryOf(t, c, "hot")
+			if got := decodeCompact(t, l, e); len(got) != 1 || got[0] != (compactBucket{second, int64(events)}) {
+				t.Fatalf("after %d events: buckets %v", events, got)
+			}
+			if got := len(e.data()); got != want {
+				t.Fatalf("%d events take %d words, want %d", events, got, want)
+			}
+			if got := c.Get(second, "hot"); got != events {
+				t.Fatalf("Get after %d events = %d", events, got)
+			}
 		}
-		want, check := wantWords[events]
-		if !check {
-			continue
-		}
-		e, l := compactEntryOf(t, c, "hot")
-		if got := decodeCompact(t, l, e); len(got) != 1 || got[0] != (compactBucket{second, int64(events)}) {
-			t.Fatalf("after %d events: buckets %v", events, got)
-		}
-		if got := len(e.data()); got != want {
-			t.Fatalf("%d events take %d words, want %d", events, got, want)
-		}
-		if got := c.Get(second, "hot"); got != events {
-			t.Fatalf("Get after %d events = %d", events, got)
-		}
-	}
+	})
 }
 
 // TestCompactDigitsCarry counts events into the newest bucket and into an older
@@ -182,35 +237,37 @@ func TestCompactCountTakesOneWordPerDigit(t *testing.T) {
 func TestCompactDigitsCarry(t *testing.T) {
 	cfg := compactWindowConfig(300)
 	layout := newCompactLayout(cfg.countBits(), compactWordBits-minCompactDigitBits)
-	wantDigits := map[int]int{15: 1, 16: 2, 255: 2, 256: 3, 4_095: 3, 4_096: 4}
-	for _, newest := range []bool{true, false} {
-		t.Run(fmt.Sprintf("newest=%t", newest), func(t *testing.T) {
-			c := newCompactTestCache(t, cfg, layout)
-			const second = 1_700_000_000 &^ (1<<12 - 1)
-			want := []compactBucket{{second + 10, 0}}
-			if !newest {
-				c.Store(second+11, "k")
-				want = append(want, compactBucket{second + 11, 1})
-			}
-			for events := 1; events <= 4_096; events++ {
-				if got, wantRetained := c.Store(second+10, "k"), events+len(want)-1; got != wantRetained {
-					t.Fatalf("Store %d = %d, want %d", events, got, wantRetained)
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		wantDigits := map[int]int{15: 1, 16: 2, 255: 2, 256: 3, 4_095: 3, 4_096: 4}
+		for _, newest := range []bool{true, false} {
+			t.Run(fmt.Sprintf("newest=%t", newest), func(t *testing.T) {
+				c := newCompactTestCache(t, cfg, layout)
+				const second = 1_700_000_000 &^ (1<<12 - 1)
+				want := []compactBucket{{second + 10, 0}}
+				if !newest {
+					c.Store(second+11, "k")
+					want = append(want, compactBucket{second + 11, 1})
 				}
-				digits, check := wantDigits[events]
-				if !check {
-					continue
+				for events := 1; events <= 4_096; events++ {
+					if got, wantRetained := c.Store(second+10, "k"), events+len(want)-1; got != wantRetained {
+						t.Fatalf("Store %d = %d, want %d", events, got, wantRetained)
+					}
+					digits, check := wantDigits[events]
+					if !check {
+						continue
+					}
+					want[0].count = int64(events)
+					e, l := compactEntryOf(t, c, "k")
+					if got := decodeCompact(t, l, e); fmt.Sprint(got) != fmt.Sprint(want) {
+						t.Fatalf("after %d events: buckets %v, want %v", events, got, want)
+					}
+					if got := len(e.data()) - len(want) + 1; got != digits {
+						t.Fatalf("%d events take %d digits, want %d", events, got, digits)
+					}
 				}
-				want[0].count = int64(events)
-				e, l := compactEntryOf(t, c, "k")
-				if got := decodeCompact(t, l, e); fmt.Sprint(got) != fmt.Sprint(want) {
-					t.Fatalf("after %d events: buckets %v, want %v", events, got, want)
-				}
-				if got := len(e.data()) - len(want) + 1; got != digits {
-					t.Fatalf("%d events take %d digits, want %d", events, got, digits)
-				}
-			}
-		})
-	}
+			})
+		}
+	})
 }
 
 // TestCompactBlocksComeAndGo records buckets in blocks with empty ones between
@@ -219,65 +276,69 @@ func TestCompactDigitsCarry(t *testing.T) {
 // the empty ones they leave at the front.
 func TestCompactBlocksComeAndGo(t *testing.T) {
 	const window = 3 * 3600
-	c := newTestCache(t, compactWindowConfig(window))
-	origin := int64(1_700_000_000) &^ (1<<10 - 1)
-	for _, second := range []int64{origin + 5, origin + 3_000, origin + 5_000} {
-		c.Store(second, "k")
-	}
-	e, l := compactEntryOf(t, c, "k")
-	if got := fmt.Sprint(e.dir()); got != "[1 0 1 0 1]" {
-		t.Fatalf("directory = %s, want a slot per block from the first to the third", got)
-	}
+	inBothKeyModes(t, compactWindowConfig(window), func(t *testing.T, cfg Config) {
+		c := newTestCache(t, cfg)
+		origin := int64(1_700_000_000) &^ (1<<10 - 1)
+		for _, second := range []int64{origin + 5, origin + 3_000, origin + 5_000} {
+			c.Store(second, "k")
+		}
+		e, l := compactEntryOf(t, c, "k")
+		if got := fmt.Sprint(e.dir()); got != "[1 0 1 0 1]" {
+			t.Fatalf("directory = %s, want a slot per block from the first to the third", got)
+		}
 
-	c.Store(origin-2_000, "k")
-	if got := fmt.Sprint(e.dir()); got != "[1 0 1 0 1 0 1]" || e.blockOf(l, e.buckets[0]) != (origin-2_000)>>10 {
-		t.Fatalf("directory = %s from block %d, want two older blocks", got, e.blockOf(l, e.buckets[0]))
-	}
+		c.Store(origin-2_000, "k")
+		if got := fmt.Sprint(e.dir()); got != "[1 0 1 0 1 0 1]" || e.blockOf(l, e.buckets[0]) != (origin-2_000)>>10 {
+			t.Fatalf("directory = %s from block %d, want two older blocks", got, e.blockOf(l, e.buckets[0]))
+		}
 
-	mark := origin + window + 100
-	if got := c.Store(mark, "k"); got != 3 {
-		t.Fatalf("Store expiring the two oldest = %d, want 3", got)
-	}
-	want := []compactBucket{{origin + 3_000, 1}, {origin + 5_000, 1}, {mark, 1}}
-	if got := decodeCompact(t, l, e); fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("buckets = %v, want %v", got, want)
-	}
-	first, blocks := (origin+3_000)>>10, int(mark>>10-(origin+3_000)>>10+1)
-	if got := e.blockOf(l, e.buckets[0]); got != first || e.blocks() != blocks {
-		t.Fatalf("blocks %d from %d, want %d from %d", e.blocks(), got, blocks, first)
-	}
+		mark := origin + window + 100
+		if got := c.Store(mark, "k"); got != 3 {
+			t.Fatalf("Store expiring the two oldest = %d, want 3", got)
+		}
+		want := []compactBucket{{origin + 3_000, 1}, {origin + 5_000, 1}, {mark, 1}}
+		if got := decodeCompact(t, l, e); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("buckets = %v, want %v", got, want)
+		}
+		first, blocks := (origin+3_000)>>10, int(mark>>10-(origin+3_000)>>10+1)
+		if got := e.blockOf(l, e.buckets[0]); got != first || e.blocks() != blocks {
+			t.Fatalf("blocks %d from %d, want %d from %d", e.blocks(), got, blocks, first)
+		}
+	})
 }
 
 // TestCompactKeyIdleForAWindowRestarts stores into a key all of whose buckets
 // have expired: a small arena restarts in place, a large one is given back.
 func TestCompactKeyIdleForAWindowRestarts(t *testing.T) {
 	const window = 300
-	for _, buckets := range []int{3, 200} {
-		t.Run(fmt.Sprint(buckets), func(t *testing.T) {
-			c := newTestCache(t, compactWindowConfig(window))
-			const origin = 1_700_000_000
-			for second := range int64(buckets) {
-				c.Store(origin+second, "idle")
-			}
-			e, l := compactEntryOf(t, c, "idle")
-			array, capBefore := &e.buckets[0], cap(e.buckets)
+	inBothKeyModes(t, compactWindowConfig(window), func(t *testing.T, cfg Config) {
+		for _, buckets := range []int{3, 200} {
+			t.Run(fmt.Sprint(buckets), func(t *testing.T) {
+				c := newTestCache(t, cfg)
+				const origin = 1_700_000_000
+				for second := range int64(buckets) {
+					c.Store(origin+second, "idle")
+				}
+				e, l := compactEntryOf(t, c, "idle")
+				array, capBefore := &e.buckets[0], cap(e.buckets)
 
-			now := origin + int64(buckets) + window
-			if got := c.Store(now, "idle"); got != 1 {
-				t.Fatalf("Store after a whole idle window = %d, want 1", got)
-			}
-			if got := decodeCompact(t, l, e); len(got) != 1 || got[0] != (compactBucket{now, 1}) {
-				t.Fatalf("buckets = %v, want the new one only", got)
-			}
-			kept := &e.buckets[0] == array && cap(e.buckets) == capBefore
-			if got := (&compactEntry{}).liveCount(l, now); got != 0 {
-				t.Fatalf("liveCount of an emptied entry = %d, want 0", got)
-			}
-			if wantKept := capBefore <= entryReallocMinCap; kept != wantKept {
-				t.Fatalf("array of %d words kept = %t, want %t", capBefore, kept, wantKept)
-			}
-		})
-	}
+				now := origin + int64(buckets) + window
+				if got := c.Store(now, "idle"); got != 1 {
+					t.Fatalf("Store after a whole idle window = %d, want 1", got)
+				}
+				if got := decodeCompact(t, l, e); len(got) != 1 || got[0] != (compactBucket{now, 1}) {
+					t.Fatalf("buckets = %v, want the new one only", got)
+				}
+				kept := &e.buckets[0] == array && cap(e.buckets) == capBefore
+				if got := (&compactEntry{}).liveCount(l, now); got != 0 {
+					t.Fatalf("liveCount of an emptied entry = %d, want 0", got)
+				}
+				if wantKept := capBefore <= entryReallocMinCap; kept != wantKept {
+					t.Fatalf("array of %d words kept = %t, want %t", capBefore, kept, wantKept)
+				}
+			})
+		}
+	})
 }
 
 // TestCompactIdleKeyFarBehindTheCutoff is TestIdleKeyFarBehindTheCutoff for
@@ -286,36 +347,38 @@ func TestCompactKeyIdleForAWindowRestarts(t *testing.T) {
 func TestCompactIdleKeyFarBehindTheCutoff(t *testing.T) {
 	const window = 3 * 3600
 	cfg := compactWindowConfig(window)
-	for _, layout := range compactTestLayouts(cfg) {
-		wrap := int64(1) << (16 + layout.blockShift())
-		for _, gap := range []int64{window + 1, wrap - window, wrap, wrap + 1, 1 << 36} {
-			t.Run(fmt.Sprintf("blockShift=%d/gap=%d", layout.blockShift(), gap), func(t *testing.T) {
-				c := newCompactTestCache(t, cfg, layout)
-				const origin = 1_700_000_000
-				for second := range int64(200) {
-					c.Store(origin+second, "idle")
-					c.Store(origin+second, "swept")
-				}
-				now := origin + 200 + gap + window
-				if got := c.Store(now, "mark"); got != 1 {
-					t.Fatalf("Store moving the mark = %d, want 1", got)
-				}
-				if got := c.Get(now, "idle"); got != 0 {
-					t.Fatalf("Get of the idle key = %d, want 0", got)
-				}
-				if got := c.Store(now-1, "idle"); got != 1 {
-					t.Fatalf("Store on the idle key = %d, want 1", got)
-				}
-				c.sweep()
-				if got := c.retainedEvents("swept"); got != -1 {
-					t.Fatalf("key left idle retains %d events after a sweep, want it removed", got)
-				}
-				if got := c.Get(now, "idle"); got != 1 {
-					t.Fatalf("Get after the sweep = %d, want 1", got)
-				}
-			})
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		for _, layout := range compactTestLayouts(cfg) {
+			wrap := int64(1) << (16 + layout.blockShift())
+			for _, gap := range []int64{window + 1, wrap - window, wrap, wrap + 1, 1 << 36} {
+				t.Run(fmt.Sprintf("blockShift=%d/gap=%d", layout.blockShift(), gap), func(t *testing.T) {
+					c := newCompactTestCache(t, cfg, layout)
+					const origin = 1_700_000_000
+					for second := range int64(200) {
+						c.Store(origin+second, "idle")
+						c.Store(origin+second, "swept")
+					}
+					now := origin + 200 + gap + window
+					if got := c.Store(now, "mark"); got != 1 {
+						t.Fatalf("Store moving the mark = %d, want 1", got)
+					}
+					if got := c.Get(now, "idle"); got != 0 {
+						t.Fatalf("Get of the idle key = %d, want 0", got)
+					}
+					if got := c.Store(now-1, "idle"); got != 1 {
+						t.Fatalf("Store on the idle key = %d, want 1", got)
+					}
+					c.sweep()
+					if got := c.retainedEvents("swept"); got != -1 {
+						t.Fatalf("key left idle retains %d events after a sweep, want it removed", got)
+					}
+					if got := c.Get(now, "idle"); got != 1 {
+						t.Fatalf("Get after the sweep = %d, want 1", got)
+					}
+				})
+			}
 		}
-	}
+	})
 }
 
 // TestCompactStaleCutoffReadsTheEntryFromItsOwnBase is
@@ -348,31 +411,37 @@ func TestCompactStaleCutoffReadsTheEntryFromItsOwnBase(t *testing.T) {
 // prunes the heavy bucket records the exact total again.
 func TestCompactTotalBeyondTheExactRange(t *testing.T) {
 	cfg := compactWindowConfig(300)
-	for _, layout := range compactTestLayouts(cfg) {
-		t.Run(fmt.Sprint(layout.blockShift()), func(t *testing.T) {
-			c := newCompactTestCache(t, cfg, layout)
-			const origin = 1_700_000_000
-			c.Store(origin+3, "big")
-			c.Store(origin+3, "mark")
-			heavy := int64(unknownTotal) + 12_345
-			e := encodeCompact(layout, layout.baseFor(c.cutoff()), []compactBucket{{origin, heavy}, {origin + 3, 1}})
-			c.keyedShardOf("big").put(e)
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		for _, layout := range compactTestLayouts(cfg) {
+			t.Run(fmt.Sprint(layout.blockShift()), func(t *testing.T) {
+				c := newCompactTestCache(t, cfg, layout)
+				const origin = 1_700_000_000
+				c.Store(origin+3, "big")
+				c.Store(origin+3, "mark")
+				heavy := int64(unknownTotal) + 12_345
+				e := encodeCompact(
+					layout,
+					layout.baseFor(c.cutoff()),
+					[]compactBucket{{origin, heavy}, {origin + 3, 1}},
+				)
+				c.keyedShardOf("big").put(e)
 
-			if got := c.Get(origin+3, "big"); got != int(heavy)+1 {
-				t.Fatalf("Get = %d, want %d", got, heavy+1)
-			}
-			if got := c.Store(origin+3, "big"); got != int(heavy)+2 || e.total != unknownTotal {
-				t.Fatalf("Store = %d with total %d, want %d with unknownTotal", got, e.total, heavy+2)
-			}
-			c.Store(origin+300, "mark")
-			if got := c.Get(origin+300, "big"); got != 2 {
-				t.Fatalf("Get once the heavy bucket expired = %d, want 2", got)
-			}
-			if got := c.Store(origin+301, "big"); got != 3 || e.total != 3 {
-				t.Fatalf("Store once the heavy bucket expired = %d with total %d, want 3 both", got, e.total)
-			}
-		})
-	}
+				if got := c.Get(origin+3, "big"); got != int(heavy)+1 {
+					t.Fatalf("Get = %d, want %d", got, heavy+1)
+				}
+				if got := c.Store(origin+3, "big"); got != int(heavy)+2 || e.total != unknownTotal {
+					t.Fatalf("Store = %d with total %d, want %d with unknownTotal", got, e.total, heavy+2)
+				}
+				c.Store(origin+300, "mark")
+				if got := c.Get(origin+300, "big"); got != 2 {
+					t.Fatalf("Get once the heavy bucket expired = %d, want 2", got)
+				}
+				if got := c.Store(origin+301, "big"); got != 3 || e.total != 3 {
+					t.Fatalf("Store once the heavy bucket expired = %d with total %d, want 3 both", got, e.total)
+				}
+			})
+		}
+	})
 }
 
 // TestCompactRecountsAtUnknownTotal is TestStoreRecountsAtUnknownTotal for the
@@ -381,43 +450,39 @@ func TestCompactTotalBeyondTheExactRange(t *testing.T) {
 func TestCompactRecountsAtUnknownTotal(t *testing.T) {
 	cfg := compactWindowConfig(300)
 	layout, _ := cfg.compactLayout()
-	c := newCompactTestCache(t, cfg, layout)
-	const second = 1_700_000_000
-	c.Store(second, "mark")
-	e := encodeCompact(layout, layout.baseFor(c.cutoff()), []compactBucket{{second, unknownTotal - 1}})
-	c.keyedShardOf("big").put(e)
-	for i := range 3 {
-		if got, want := c.Store(second, "big"), unknownTotal+i; got != want || e.total != unknownTotal {
-			t.Fatalf("Store %d = %d with total %d, want %d with unknownTotal", i, got, e.total, want)
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		c := newCompactTestCache(t, cfg, layout)
+		const second = 1_700_000_000
+		c.Store(second, "mark")
+		e := encodeCompact(layout, layout.baseFor(c.cutoff()), []compactBucket{{second, unknownTotal - 1}})
+		c.keyedShardOf("big").put(e)
+		for i := range 3 {
+			if got, want := c.Store(second, "big"), unknownTotal+i; got != want || e.total != unknownTotal {
+				t.Fatalf("Store %d = %d with total %d, want %d with unknownTotal", i, got, e.total, want)
+			}
 		}
-	}
-	if got, want := c.Get(second, "big"), unknownTotal+2; got != want {
-		t.Fatalf("Get = %d, want %d", got, want)
-	}
+		if got, want := c.Get(second, "big"), unknownTotal+2; got != want {
+			t.Fatalf("Get = %d, want %d", got, want)
+		}
+	})
 }
 
 // TestCompactAgreesOnHeavyShuffledKeys replays shuffled traffic over a few
 // long-lived keys, with bursts deep into multi-digit counts, slides by whole
-// windows and sweeps, on New's cache, on every compact layout and on the 4-byte
-// layout, against the reference model, and checks the arenas' invariants at the
-// end.
+// windows and sweeps, on New's cache, on every compact layout in both key modes
+// and on the 4-byte layout, against the reference model, and checks the arenas'
+// invariants at the end.
 func TestCompactAgreesOnHeavyShuffledKeys(t *testing.T) {
 	for _, window := range []int64{300, 3_600, 3 * 3_600} {
 		t.Run(fmt.Sprint(window), func(t *testing.T) {
 			cfg := compactWindowConfig(window)
 			caches := []*Cache{newTestCache(t, cfg), newTestCacheWithLayout(t, cfg, cfg.bucketLayout())}
-			for _, layout := range compactTestLayouts(cfg) {
-				caches = append(caches, newCompactTestCache(t, cfg, layout))
-			}
+			caches = append(caches, newCompactTestCachesInBothKeyModes(t, cfg)...)
 			model := newWindowModel(1, window, cfg.bucketLayout())
 			replayHeavyShuffledTraffic(t, rand.New(rand.NewPCG(uint64(window), 7)), window, caches, model)
 			requireCachesAgreeOnRetention(t, -1, caches)
-			for _, c := range caches[2:] {
-				for _, s := range c.compactShards {
-					for _, e := range s.keys {
-						decodeCompact(t, s.layout, asCompact(e))
-					}
-				}
+			for _, c := range caches {
+				forEachCompactEntry(c, func(l bucketLayout, e *compactEntry) { decodeCompact(t, l, e) })
 			}
 		})
 	}
@@ -500,8 +565,8 @@ func (m *windowModel) forgetExpired() {
 // TestCompactAgreesOnLongSlidingKeys slides keys of 700 buckets through three
 // windows, with a share of the events out of order, a few bursts, rounds that
 // leave a key idle, reads at past epochs, sweeps and a jump past a whole
-// window, on every compact layout
-// and on the 4-byte layout, which must return the same on every call: the
+// window, on every compact layout in both key modes and on the 4-byte layout,
+// which must return the same on every call: the
 // keys outgrow the survivors prune copies to the front, so they also take the
 // paths that re-slice and regrow their arrays.
 func TestCompactAgreesOnLongSlidingKeys(t *testing.T) {
@@ -512,9 +577,7 @@ func TestCompactAgreesOnLongSlidingKeys(t *testing.T) {
 	)
 	cfg := compactWindowConfig(window)
 	caches := []*Cache{newTestCacheWithLayout(t, cfg, cfg.bucketLayout())}
-	for _, layout := range compactTestLayouts(cfg) {
-		caches = append(caches, newCompactTestCache(t, cfg, layout))
-	}
+	caches = append(caches, newCompactTestCachesInBothKeyModes(t, cfg)...)
 	r := rand.New(rand.NewPCG(buckets, window))
 	now := int64(1_700_000_000)
 	requireAgreement := func(round int, op string, results func(c *Cache) int) {
