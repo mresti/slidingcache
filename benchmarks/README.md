@@ -25,6 +25,7 @@ Results saved per PR so they can be compared with benchstat. The extension is
 | `exact-ram-f2-memory.txt` | `^BenchmarkMemoryWorkload` (fill + sliding) after F2 (window-bounded growth) |
 | `exact-ram-f3-memory.txt` | `^BenchmarkMemoryWorkload$` after F3, incl. `/fingerprint` rows (`FingerprintKeys: true`) |
 | `exact-ram-f5-memory.txt` | `^BenchmarkMemoryWorkload` (fill, sliding, counts mixes) after F5 (compact 2-byte run-digit buckets) |
+| `exact-ram-f6-memory.txt` | `^BenchmarkMemoryWorkload` after F6 (compact words for `FingerprintKeys`), incl. `/fingerprint` rows |
 
 Generate the post results plus the comparison:
 ```
