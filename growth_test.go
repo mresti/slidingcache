@@ -8,20 +8,40 @@ import (
 )
 
 // growthWindow is the window, in one-second buckets, that the growth tests run
-// against: the 3 hours of the production workload, which New stores in 4-byte
+// against: the 3 hours of the production workload, which New stores in compact
 // words.
 const growthWindow = 3 * 60 * 60
 
 // growthBaseEpoch is the second the growth tests start their keys at.
 const growthBaseEpoch = 1_700_000_000
 
-func newGrowthTestCache(t *testing.T) *Cache {
+// growthEncodings are the two encodings the growth tests run on, at the
+// growthWindow: the compact words New picks and the 4-byte words it would
+// pick without them.
+func growthEncodings() []struct {
+	name      string
+	wordBytes int
+	layout    bucketLayout
+} {
+	cfg := growthConfig()
+	compact, _ := cfg.compactLayout()
+	return []struct {
+		name      string
+		wordBytes int
+		layout    bucketLayout
+	}{
+		{"compact", 2, compact},
+		{"4-byte", 4, cfg.bucketLayout()},
+	}
+}
+
+func growthConfig() Config {
+	return Config{Precision: time.Second, WindowSize: growthWindow * time.Second, EpochUnit: EpochInSeconds}
+}
+
+func newGrowthTestCache(t *testing.T, layout bucketLayout) *Cache {
 	t.Helper()
-	return newTestCache(t, Config{
-		Precision:  time.Second,
-		WindowSize: growthWindow * time.Second,
-		EpochUnit:  EpochInSeconds,
-	})
+	return newTestCacheWithLayout(t, growthConfig(), layout)
 }
 
 // capacityOf returns the capacity of key's bucket array. It is the whole array
@@ -29,6 +49,12 @@ func newGrowthTestCache(t *testing.T) *Cache {
 // it.
 func (c *Cache) capacityOf(key string) int {
 	return c.keyedShardOf(key).capacity()
+}
+
+// usedWordsOf returns the words of key's array in use: its buckets, and for a
+// compact entry its header and directory too.
+func (c *Cache) usedWordsOf(key string) int {
+	return c.keyedShardOf(key).used()
 }
 
 // storeSecondly stores one event for every key at every second in [from, to),
@@ -90,18 +116,23 @@ func heapInUse() uint64 {
 // 256.
 func TestFilledKeyKeepsItsArrayCloseToItsLength(t *testing.T) {
 	const maxBuckets = 2_000
-	c := newGrowthTestCache(t)
-
-	for buckets := 1; buckets <= maxBuckets; buckets++ {
-		key := fmt.Sprintf("buckets=%d", buckets)
-		for second := range buckets {
-			if got, want := c.Store(growthBaseEpoch+int64(second), key), second+1; got != want {
-				t.Fatalf("Store(second %d, %q) = %d, want %d", second, key, got, want)
+	for _, encoding := range growthEncodings() {
+		t.Run(encoding.name, func(t *testing.T) {
+			c := newGrowthTestCache(t, encoding.layout)
+			for buckets := 1; buckets <= maxBuckets; buckets++ {
+				key := fmt.Sprintf("buckets=%d", buckets)
+				for second := range buckets {
+					if got, want := c.Store(growthBaseEpoch+int64(second), key), second+1; got != want {
+						t.Fatalf("Store(second %d, %q) = %d, want %d", second, key, got, want)
+					}
+				}
+				used := c.usedWordsOf(key)
+				if got, limit := c.capacityOf(key), used*8/5; got > max(limit, used) {
+					t.Fatalf("%d buckets, %d words used, are held in %d words, want at most %d",
+						buckets, used, got, limit)
+				}
 			}
-		}
-		if got, limit := c.capacityOf(key), buckets*8/5; got > max(limit, buckets) {
-			t.Fatalf("%d buckets are held in %d words, want at most %d", buckets, got, limit)
-		}
+		})
 	}
 }
 
@@ -114,18 +145,22 @@ func TestDenseKeySlidesWithinAnEighthOfItsWindow(t *testing.T) {
 	const (
 		maxWords     = growthWindow * 5 / 4
 		maxRegrowths = 8
-		wordBytes    = 4
 	)
-	c := newGrowthTestCache(t)
-	keys := []string{"dense"}
+	for _, encoding := range growthEncodings() {
+		t.Run(encoding.name, func(t *testing.T) {
+			c := newGrowthTestCache(t, encoding.layout)
+			keys := []string{"dense"}
 
-	storeSecondly(t, c, keys, 0, growthWindow)
-	if got := c.capacityOf("dense"); got > maxWords {
-		t.Fatalf("a full window of %d buckets is held in %d words, want at most %d", growthWindow, got, maxWords)
+			storeSecondly(t, c, keys, 0, growthWindow)
+			if got := c.capacityOf("dense"); got > maxWords {
+				t.Fatalf("a full window of %d buckets is held in %d words, want at most %d",
+					growthWindow, got, maxWords)
+			}
+
+			objects, bytes := allocationsOf(func() { storeSecondly(t, c, keys, growthWindow, 2*growthWindow) })
+			requireRegrowthsWithin(t, objects, bytes, maxRegrowths, uint64(maxWords*encoding.wordBytes))
+		})
 	}
-
-	objects, bytes := allocationsOf(func() { storeSecondly(t, c, keys, growthWindow, 2*growthWindow) })
-	requireRegrowthsWithin(t, objects, bytes, maxRegrowths, maxWords*wordBytes)
 }
 
 // TestSpillingKeySlidesWithinAnEighthOfItsWords is
@@ -185,11 +220,17 @@ func TestSpillingKeySlidesWithinAnEighthOfItsWords(t *testing.T) {
 // fills it within a window, so two windows are enough for the rates below. The
 // late case thins keys whose room is all but gone.
 func TestKeysThatGoQuietReleaseTheirArrays(t *testing.T) {
-	const (
-		keyCount  = 64
-		wordBytes = 4
-		denseHeap = keyCount * growthWindow * wordBytes
-	)
+	for _, encoding := range growthEncodings() {
+		t.Run(encoding.name, func(t *testing.T) {
+			requireQuietKeysRelease(t, encoding.layout, encoding.wordBytes)
+		})
+	}
+}
+
+func requireQuietKeysRelease(t *testing.T, layout bucketLayout, wordBytes int) {
+	t.Helper()
+	const keyCount = 64
+	denseHeap := keyCount * growthWindow * wordBytes
 	tests := []struct {
 		name string
 		// roomLeft is how many free words the arrays have when the keys thin out,
@@ -203,7 +244,7 @@ func TestKeysThatGoQuietReleaseTheirArrays(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newGrowthTestCache(t)
+			c := newGrowthTestCache(t, layout)
 			keys := make([]string, keyCount)
 			for i := range keys {
 				keys[i] = fmt.Sprintf("quiet-%d", i)
@@ -211,7 +252,7 @@ func TestKeysThatGoQuietReleaseTheirArrays(t *testing.T) {
 
 			storeSecondly(t, c, keys, 0, growthWindow)
 			second := growthWindow
-			for tt.roomLeft >= 0 && c.capacityOf(keys[0])-growthWindow > tt.roomLeft {
+			for tt.roomLeft >= 0 && c.capacityOf(keys[0])-c.usedWordsOf(keys[0]) > tt.roomLeft {
 				storeSecondly(t, c, keys, second, second+1)
 				second++
 			}
