@@ -56,7 +56,7 @@ func newTestCache(t *testing.T, cfg Config) *Cache {
 // newTestCacheWithLayout is newTestCache with the bucket layout forced instead
 // of chosen by New, so a test can run one configuration at every word width or
 // with a narrower count or block than New would pick.
-func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cache {
+func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout, opts ...Option) *Cache {
 	t.Helper()
 	if cfg.SweepInterval == 0 {
 		cfg.SweepInterval = time.Hour
@@ -67,10 +67,7 @@ func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cach
 	if !layoutFitsWindow(layout, int64(cfg.WindowSize/time.Second)) {
 		t.Fatalf("layout %+v does not fit a window of %d s", layout, int64(cfg.WindowSize/time.Second))
 	}
-	if cfg.FingerprintKeys && layout.fitsCompactWords() {
-		t.Fatalf("compact layout %+v forced on a fingerprinting cache, which New never builds", layout)
-	}
-	c, err := newCache(cfg, layout, nil)
+	c, err := newCache(cfg, layout, opts)
 	if err != nil {
 		t.Fatalf("newCache(%+v) returned error: %v", cfg, err)
 	}
@@ -102,6 +99,7 @@ func (c *Cache) shardSizes() []int {
 	sizes = appendSizes(sizes, c.narrowShards)
 	sizes = appendSizes(sizes, c.wide.list())
 	if f := c.fingerprinted; f != nil {
+		sizes = appendSizes(sizes, f.compact)
 		sizes = appendSizes(sizes, f.narrow)
 		sizes = appendSizes(sizes, f.wide)
 	}
@@ -139,17 +137,22 @@ type keyedShard interface {
 func (c *Cache) keyedShardOf(key string) keyedShard {
 	switch {
 	case c.compactShards != nil:
-		return compactShardWithKey{c.compactShards[c.shardIndex(key)], key}
+		s := c.compactShards[c.shardIndex(key)]
+		return compactShardWithKey[string]{&s.shard, s.store, key}
 	case c.narrowShards != nil:
 		return shardWithKey[uint32, string]{c.narrowShards[c.shardIndex(key)], key}
 	case c.wide != nil:
 		return shardWithKey[uint64, string]{c.wide.shards[c.shardIndex(key)], key}
 	}
 	fp, i := c.fingerprintRoute(key)
-	if c.fingerprinted.narrow != nil {
-		return shardWithKey[uint32, fingerprint]{c.fingerprinted.narrow[i], fp}
+	switch f := c.fingerprinted; {
+	case f.compact != nil:
+		return compactShardWithKey[fingerprint]{&f.compact[i].shard, f.compact[i].store, fp}
+	case f.narrow != nil:
+		return shardWithKey[uint32, fingerprint]{f.narrow[i], fp}
+	default:
+		return shardWithKey[uint64, fingerprint]{f.wide[i], fp}
 	}
-	return shardWithKey[uint64, fingerprint]{c.fingerprinted.wide[i], fp}
 }
 
 type shardWithKey[W word, K shardKey] struct {
@@ -190,19 +193,21 @@ func (s shardWithKey[W, K]) put(e any) {
 	s.shard.keys[s.key] = e.(*entry[W])
 }
 
-// compactShardWithKey is shardWithKey for a compactShard: it reaches the key's
-// entry as a compactEntry, and stores through the compact shard's own store.
-type compactShardWithKey struct {
-	shard *compactShard
-	key   string
+// compactShardWithKey is shardWithKey for a compactShard or a
+// compactFingerprintShard: it reaches the key's entry as a compactEntry, and
+// stores through the compact shard's own store, storeUnderLock.
+type compactShardWithKey[K shardKey] struct {
+	shard          *shard[uint16, K]
+	storeUnderLock func(key K, timestamp int64, highWater *atomic.Int64, windowSize int64) int
+	key            K
 }
 
-func (s compactShardWithKey) store(c *Cache, timestamp int64) int {
-	return s.shard.store(s.key, timestamp, &c.highWater, c.windowSize)
+func (s compactShardWithKey[K]) store(c *Cache, timestamp int64) int {
+	return s.storeUnderLock(s.key, timestamp, &c.highWater, c.windowSize)
 }
 
 // retained reports the data words of the key as its words.
-func (s compactShardWithKey) retained() (events, words int, ok bool) {
+func (s compactShardWithKey[K]) retained() (events, words int, ok bool) {
 	s.shard.mu.Lock()
 	defer s.shard.mu.Unlock()
 
@@ -214,20 +219,20 @@ func (s compactShardWithKey) retained() (events, words int, ok bool) {
 	return ce.retained(s.shard.layout), max(len(ce.buckets)-compactHeader, 0), true
 }
 
-func (s compactShardWithKey) capacity() int {
+func (s compactShardWithKey[K]) capacity() int {
 	s.shard.mu.Lock()
 	defer s.shard.mu.Unlock()
 	return cap(s.shard.keys[s.key].buckets)
 }
 
-func (s compactShardWithKey) used() int {
+func (s compactShardWithKey[K]) used() int {
 	s.shard.mu.Lock()
 	defer s.shard.mu.Unlock()
 	ce := asCompact(s.shard.keys[s.key])
 	return len(ce.buckets) + ce.blocks()
 }
 
-func (s compactShardWithKey) put(e any) {
+func (s compactShardWithKey[K]) put(e any) {
 	s.shard.mu.Lock()
 	defer s.shard.mu.Unlock()
 	s.shard.keys[s.key] = e.(*compactEntry).asEntry()
@@ -1281,16 +1286,17 @@ func requireModelAgreement(t *testing.T, countBits int, base int64, ops []byte) 
 		ops = ops[:maxFuzzOps]
 	}
 
-	for _, forced := range []bucketLayout{layout, newWideLayout(countBits), newNarrowLayout(countBits, fuzzNarrowCountBits)} {
-		for _, fingerprintKeys := range []bool{false, true} {
-			cfg.FingerprintKeys = fingerprintKeys
+	for _, fingerprintKeys := range []bool{false, true} {
+		cfg.FingerprintKeys = fingerprintKeys
+		forcedLayouts := []bucketLayout{
+			layout,
+			newWideLayout(countBits),
+			newNarrowLayout(countBits, fuzzNarrowCountBits),
+		}
+		for _, forced := range append(forcedLayouts, compactTestLayouts(cfg)...) {
 			requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
 		}
-	}
-	cfg.FingerprintKeys = false
-	requireModelAgreementWithLayout(t, newTestCache(t, cfg), layout, base, ops)
-	for _, forced := range compactTestLayouts(cfg) {
-		requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
+		requireModelAgreementWithLayout(t, newTestCache(t, cfg), layout, base, ops)
 	}
 }
 
@@ -2197,26 +2203,26 @@ func TestStatsCountsEveryPathExactlyOnce(t *testing.T) {
 			wantDelta:  Stats{GetLate: 1},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			c := newTestCache(
-				t,
-				Config{Precision: time.Second, WindowSize: 300 * time.Second, EpochUnit: EpochInSeconds},
-			)
-			if tc.setup != nil {
-				tc.setup(c)
-			}
-			before := c.Stats()
+	cfg := Config{Precision: time.Second, WindowSize: 300 * time.Second, EpochUnit: EpochInSeconds}
+	inBothKeyModes(t, cfg, func(t *testing.T, cfg Config) {
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				c := newTestCache(t, cfg)
+				if tc.setup != nil {
+					tc.setup(c)
+				}
+				before := c.Stats()
 
-			if got := tc.op(c); got != tc.wantResult {
-				t.Fatalf("operation returned %d, want %d", got, tc.wantResult)
-			}
+				if got := tc.op(c); got != tc.wantResult {
+					t.Fatalf("operation returned %d, want %d", got, tc.wantResult)
+				}
 
-			if got := statsDelta(before, c.Stats()); got != tc.wantDelta {
-				t.Fatalf("counters moved by %+v, want %+v", got, tc.wantDelta)
-			}
-		})
-	}
+				if got := statsDelta(before, c.Stats()); got != tc.wantDelta {
+					t.Fatalf("counters moved by %+v, want %+v", got, tc.wantDelta)
+				}
+			})
+		}
+	})
 }
 
 // statsDelta returns the counters gained between two snapshots. Keys is a gauge

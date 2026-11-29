@@ -358,6 +358,7 @@ func BenchmarkMemoryWorkload(b *testing.B) {
 		{keys: 100_000, buckets: 10, keyLen: 16},
 		{keys: 100_000, buckets: 1, keyLen: 36, fingerprintKeys: true},
 		{keys: 100_000, buckets: 10, keyLen: 36, fingerprintKeys: true},
+		{keys: 100_000, buckets: 600, keyLen: 36, fingerprintKeys: true},
 		{keys: 1_000, buckets: 10_800, keyLen: 36, fingerprintKeys: true},
 		{keys: 100_000, buckets: 1, keyLen: 16, fingerprintKeys: true},
 		{keys: 100_000, buckets: 10, keyLen: 16, fingerprintKeys: true},
@@ -439,8 +440,9 @@ func fillWithOwnedKeys(b *testing.B, c *Cache, w memoryWorkload) int64 {
 // 36-byte keys, each receiving one event every period seconds, so that once the
 // window is full a key holds window/period buckets.
 type slidingWorkload struct {
-	keys   int
-	period int
+	keys            int
+	period          int
+	fingerprintKeys bool
 }
 
 // BenchmarkMemoryWorkloadSliding reports what BenchmarkMemoryWorkload does for a
@@ -455,16 +457,21 @@ type slidingWorkload struct {
 // forced collection, key strings included. slide-alloc-B/key is what the cache
 // allocated during the slide alone, retained or garbage: the regrowth a sliding
 // window costs once the fill is over. Every Store is checked to return the live
-// count the shape implies.
+// count the shape implies. The rows ending in /fingerprint repeat a shape with
+// Config.FingerprintKeys.
 func BenchmarkMemoryWorkloadSliding(b *testing.B) {
 	workloads := []slidingWorkload{
 		{keys: 1_000, period: 1},
 		{keys: 20_000, period: 18},
 		{keys: 100_000, period: 180},
 		{keys: 100_000, period: 1_080},
+		{keys: 20_000, period: 18, fingerprintKeys: true},
 	}
 	for _, w := range workloads {
 		name := fmt.Sprintf("keys=%d/live=%d", w.keys, slidingWindowSeconds/w.period)
+		if w.fingerprintKeys {
+			name += "/fingerprint"
+		}
 		b.Run(name, func(b *testing.B) {
 			for range b.N {
 				measureSlidingWorkload(b, w)
@@ -483,7 +490,9 @@ func measureSlidingWorkload(b *testing.B, w slidingWorkload) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 
-	c, err := New(workloadConfig())
+	cfg := workloadConfig()
+	cfg.FingerprintKeys = w.fingerprintKeys
+	c, err := New(cfg)
 	if err != nil {
 		b.Fatalf("New returned error: %v", err)
 	}
@@ -539,9 +548,10 @@ func storeSeconds(b *testing.B, c *Cache, keySet []string, period int, baseEpoch
 // 36-byte keys, each receiving events in buckets seconds spread evenly over the
 // window, as many per bucket as mix draws for it.
 type countedWorkload struct {
-	keys    int
-	buckets int
-	mix     countMix
+	keys            int
+	buckets         int
+	mix             countMix
+	fingerprintKeys bool
 }
 
 // countMix is how many events a bucket receives, by the share of hot keys and
@@ -596,8 +606,10 @@ func (m countMix) count(k int, state *uint64) int {
 // The key counts are small, since every event is one Store: a hot bucket takes
 // over 4,000. live-B/key is the heap the cache retains after a forced
 // collection, key strings included, and events/key what each key received.
+// Every shape is repeated with Config.FingerprintKeys, in the rows ending in
+// /fingerprint.
 func BenchmarkMemoryWorkloadCounts(b *testing.B) {
-	workloads := []countedWorkload{
+	shapes := []countedWorkload{
 		{keys: 40, buckets: 600, mix: worstMix},
 		{keys: 40, buckets: 600, mix: peakMix},
 		{keys: 40, buckets: 600, mix: coldMidMix},
@@ -606,13 +618,20 @@ func BenchmarkMemoryWorkloadCounts(b *testing.B) {
 		{keys: 40, buckets: 2_000, mix: coldMidMix},
 		{keys: 1, buckets: slidingWindowSeconds, mix: hotMix},
 	}
-	for _, w := range workloads {
-		b.Run(fmt.Sprintf("keys=%d/buckets=%d/%s", w.keys, w.buckets, w.mix.name), func(b *testing.B) {
-			for range b.N {
-				measureCountedWorkload(b, w)
+	for _, fingerprintKeys := range []bool{false, true} {
+		for _, w := range shapes {
+			w.fingerprintKeys = fingerprintKeys
+			name := fmt.Sprintf("keys=%d/buckets=%d/%s", w.keys, w.buckets, w.mix.name)
+			if fingerprintKeys {
+				name += "/fingerprint"
 			}
-			b.ReportMetric(0, "ns/op")
-		})
+			b.Run(name, func(b *testing.B) {
+				for range b.N {
+					measureCountedWorkload(b, w)
+				}
+				b.ReportMetric(0, "ns/op")
+			})
+		}
 	}
 }
 
@@ -622,7 +641,9 @@ func measureCountedWorkload(b *testing.B, w countedWorkload) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 
-	c, err := New(workloadConfig())
+	cfg := workloadConfig()
+	cfg.FingerprintKeys = w.fingerprintKeys
+	c, err := New(cfg)
 	if err != nil {
 		b.Fatalf("New returned error: %v", err)
 	}
