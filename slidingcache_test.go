@@ -54,8 +54,8 @@ func newTestCache(t *testing.T, cfg Config) *Cache {
 }
 
 // newTestCacheWithLayout is newTestCache with the bucket layout forced instead
-// of chosen by New, so a test can run one configuration at both word widths or
-// with a narrower count than New would pick.
+// of chosen by New, so a test can run one configuration at every word width or
+// with a narrower count or block than New would pick.
 func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cache {
 	t.Helper()
 	if cfg.SweepInterval == 0 {
@@ -64,8 +64,11 @@ func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cach
 	if err := cfg.validate(); err != nil {
 		t.Fatalf("invalid config %+v: %v", cfg, err)
 	}
-	if window := int64(cfg.WindowSize / time.Second); window > layout.maxWindow() {
-		t.Fatalf("layout %+v does not fit a window of %d s", layout, window)
+	if !layoutFitsWindow(layout, int64(cfg.WindowSize/time.Second)) {
+		t.Fatalf("layout %+v does not fit a window of %d s", layout, int64(cfg.WindowSize/time.Second))
+	}
+	if cfg.FingerprintKeys && layout.fitsCompactWords() {
+		t.Fatalf("compact layout %+v forced on a fingerprinting cache, which New never builds", layout)
 	}
 	c, err := newCache(cfg, layout, nil)
 	if err != nil {
@@ -73,6 +76,15 @@ func newTestCacheWithLayout(t *testing.T, cfg Config, layout bucketLayout) *Cach
 	}
 	t.Cleanup(func() { _ = c.Close() })
 	return c
+}
+
+// layoutFitsWindow reports whether New may give layout to a window of window
+// seconds.
+func layoutFitsWindow(layout bucketLayout, window int64) bool {
+	if layout.fitsCompactWords() {
+		return layout.compactReaches(window)
+	}
+	return window <= layout.maxWindow()
 }
 
 func (c *Cache) totalKeys() int {
@@ -86,8 +98,9 @@ func (c *Cache) totalKeys() int {
 // shardSizes returns the number of keys of each shard, in shard order.
 func (c *Cache) shardSizes() []int {
 	sizes := make([]int, 0, len(c.rejects))
+	sizes = appendSizes(sizes, c.compactShards)
 	sizes = appendSizes(sizes, c.narrowShards)
-	sizes = appendSizes(sizes, c.wideShards)
+	sizes = appendSizes(sizes, c.wide.list())
 	if f := c.fingerprinted; f != nil {
 		sizes = appendSizes(sizes, f.narrow)
 		sizes = appendSizes(sizes, f.wide)
@@ -95,7 +108,7 @@ func (c *Cache) shardSizes() []int {
 	return sizes
 }
 
-func appendSizes[W word, K shardKey](sizes []int, shards []*shard[W, K]) []int {
+func appendSizes[S interface{ size() int }](sizes []int, shards []S) []int {
 	for _, s := range shards {
 		sizes = append(sizes, s.size())
 	}
@@ -109,21 +122,28 @@ type keyedShard interface {
 	// store runs the under-lock half of Store.
 	store(c *Cache, timestamp int64) int
 	// retained reports the events and words physically retained for the key,
-	// those in expired buckets included, and whether the key is present.
+	// those in expired buckets included, and whether the key is present. The
+	// words of a compact entry are its data words.
 	retained() (events, words int, ok bool)
 	// capacity returns the capacity of the key's bucket array.
 	capacity() int
-	// put installs e, an *entry of the shard's word type, as the key's entry.
+	// used returns the words of the key's array in use: its length, and for a
+	// compact entry its directory too.
+	used() int
+	// put installs e, an *entry of the shard's word type or a *compactEntry, as
+	// the key's entry.
 	put(e any)
 }
 
 // keyedShardOf routes key the way Store does.
 func (c *Cache) keyedShardOf(key string) keyedShard {
 	switch {
+	case c.compactShards != nil:
+		return compactShardWithKey{c.compactShards[c.shardIndex(key)], key}
 	case c.narrowShards != nil:
 		return shardWithKey[uint32, string]{c.narrowShards[c.shardIndex(key)], key}
-	case c.wideShards != nil:
-		return shardWithKey[uint64, string]{c.wideShards[c.shardIndex(key)], key}
+	case c.wide != nil:
+		return shardWithKey[uint64, string]{c.wide.shards[c.shardIndex(key)], key}
 	}
 	fp, i := c.fingerprintRoute(key)
 	if c.fingerprinted.narrow != nil {
@@ -158,10 +178,59 @@ func (s shardWithKey[W, K]) capacity() int {
 	return cap(s.shard.keys[s.key].buckets)
 }
 
+func (s shardWithKey[W, K]) used() int {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	return len(s.shard.keys[s.key].buckets)
+}
+
 func (s shardWithKey[W, K]) put(e any) {
 	s.shard.mu.Lock()
 	defer s.shard.mu.Unlock()
 	s.shard.keys[s.key] = e.(*entry[W])
+}
+
+// compactShardWithKey is shardWithKey for a compactShard: it reaches the key's
+// entry as a compactEntry, and stores through the compact shard's own store.
+type compactShardWithKey struct {
+	shard *compactShard
+	key   string
+}
+
+func (s compactShardWithKey) store(c *Cache, timestamp int64) int {
+	return s.shard.store(s.key, timestamp, &c.highWater, c.windowSize)
+}
+
+// retained reports the data words of the key as its words.
+func (s compactShardWithKey) retained() (events, words int, ok bool) {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+
+	e, ok := s.shard.keys[s.key]
+	if !ok {
+		return 0, 0, false
+	}
+	ce := asCompact(e)
+	return ce.retained(s.shard.layout), max(len(ce.buckets)-compactHeader, 0), true
+}
+
+func (s compactShardWithKey) capacity() int {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	return cap(s.shard.keys[s.key].buckets)
+}
+
+func (s compactShardWithKey) used() int {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	ce := asCompact(s.shard.keys[s.key])
+	return len(ce.buckets) + ce.blocks()
+}
+
+func (s compactShardWithKey) put(e any) {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	s.shard.keys[s.key] = e.(*compactEntry).asEntry()
 }
 
 // describe names the layout and the key mode of c, for failure messages.
@@ -757,7 +826,7 @@ func TestSweepCompactsShrunkenMap(t *testing.T) {
 		t,
 		Config{Precision: time.Second, WindowSize: 10 * time.Second, EpochUnit: EpochInSeconds, Shards: 1},
 	)
-	shard := c.narrowShards[0] // a 10s window gets 4-byte words.
+	shard := c.compactShards[0] // a 10s window gets compact words.
 
 	const keys = 4000 // above mapCompactMinPeak so compaction can trigger.
 	for k := range keys {
@@ -1154,6 +1223,12 @@ func FuzzStoreGetInvariants(f *testing.F) {
 		{newWideLayout(minCountBits).maxTimestamp(), minCountBits, []byte{248, 128, 0, 252, 8, 244}},
 		{1_700_000_000, maxCountBits, []byte{128, 128, 120, 136, 128, 144, 128}},
 		{newWideLayout(maxCountBits).maxTimestamp(), maxCountBits, []byte{248, 128, 0, 252, 8, 244}},
+		// Bursts past 15 events on one bucket, the newest and an older one,
+		// which carry into further digits of the compact layout with 4-bit
+		// digits, and stores into blocks older than every retained one.
+		{1_700_000_000, defaultCountBits, slices.Repeat([]byte{128}, 20)},
+		{1_700_000_000, defaultCountBits, append([]byte{168}, slices.Repeat([]byte{128}, 17)...)},
+		{1_700_000_000, defaultCountBits, []byte{168, 128, 104, 168, 96, 104, 128, 176, 96, 168}},
 	}
 	for _, seed := range seeds {
 		f.Add(seed.base, byte(seed.countBits-minCountBits), seed.ops)
@@ -1173,10 +1248,11 @@ func foldCountBits(b byte) int {
 }
 
 // requireModelAgreement replays ops against caches of the given CountBits and
-// the reference model: at the word width New picks for it, forced onto 8-byte
-// words, and forced onto 4-byte words with a 4-bit count, each keyed by the key
-// and by its fingerprint, asserting that every return value agrees and that the
-// live counts left behind at the end do too.
+// the reference model: at the layout New picks for it, forced onto 8-byte
+// words, onto 4-byte words with a 4-bit count, and onto the compact layouts of
+// compactTestLayouts, each keyed by the key and, but for the compact ones, by
+// its fingerprint, asserting that every return value agrees and that the live
+// counts left behind at the end do too.
 //
 // The base is folded into the representable bucket range, so the offsets
 // fuzzOperand adds stay well inside int64 and cannot overflow the reference
@@ -1210,6 +1286,11 @@ func requireModelAgreement(t *testing.T, countBits int, base int64, ops []byte) 
 			cfg.FingerprintKeys = fingerprintKeys
 			requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
 		}
+	}
+	cfg.FingerprintKeys = false
+	requireModelAgreementWithLayout(t, newTestCache(t, cfg), layout, base, ops)
+	for _, forced := range compactTestLayouts(cfg) {
+		requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
 	}
 }
 
@@ -2328,11 +2409,13 @@ func TestCacheKeepsReadOnlyFieldsOffTheHighWaterLine(t *testing.T) {
 		}
 	}
 	for name, offset := range map[string]uintptr{
+		"compactShards": unsafe.Offsetof(c.compactShards),
 		"narrowShards":  unsafe.Offsetof(c.narrowShards),
 		"shardMask":     unsafe.Offsetof(c.shardMask),
 		"highWater":     unsafe.Offsetof(c.highWater),
 		"hash":          unsafe.Offsetof(c.hash),
 		"fingerprinted": unsafe.Offsetof(c.fingerprinted),
+		"wide":          unsafe.Offsetof(c.wide),
 	} {
 		if offset < cacheHalfSize {
 			t.Fatalf("%s sits at offset %d, among the read-only first %d bytes", name, offset, cacheHalfSize)

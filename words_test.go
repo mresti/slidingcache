@@ -10,68 +10,107 @@ import (
 )
 
 // TestNewPicksWordWidthFromTheWindow pins the selection rule on both sides of
-// every limit it draws: 4-byte words with the widest count the window leaves, up
-// to the window at which the count would drop below minNarrowCountBits, and
-// 8-byte words past it or at a CountBits whose base is too coarse for them. The
-// limits count seconds whatever the Precision.
+// every limit it draws: 4-byte words with the widest count the window leaves,
+// up to the window at which the count would drop below minNarrowCountBits, and
+// 8-byte words past it or at a CountBits whose base is too coarse for them.
+// Where 4-byte words fit, compact words replace them, in the smallest block the
+// window fills at most 16 times, up to the window whose block would leave
+// digits of fewer than 4 bits or whose base is too coarse for a block id to
+// reach; a fingerprinting cache keeps the 4-byte words. The limits count
+// seconds whatever the Precision.
 func TestNewPicksWordWidthFromTheWindow(t *testing.T) {
+	const noBlock = -1
 	cases := []struct {
 		countBits     int
 		precision     time.Duration
 		windowSeconds int64
-		wantCountBits uint // 0 for 8-byte words.
+		fingerprint   bool
+		wantBlock     int  // the compact block shift, or noBlock.
+		wantCountBits uint // without a block: 0 for 8-byte words.
 	}{
-		{0, time.Second, 1, 20},
-		{0, time.Second, 2, 19},
-		{0, time.Second, 4_097, 19},
-		{0, time.Second, 4_098, 18},
-		{0, time.Second, 10_800, 18}, // 3 hours.
-		{0, time.Second, 12_289, 18},
-		{0, time.Second, 12_290, 17},
-		{0, time.Second, 1_044_481, 12},
-		{0, time.Second, 1_044_482, 0},
-		{0, time.Minute, 1_044_480, 12},
-		{0, time.Minute, 1_044_540, 0},
-		{0, time.Minute, 86_400, 15}, // a day at one-minute buckets.
-		{8, time.Second, 1, 0},
-		{11, time.Second, 1, 0},
-		{12, time.Second, 1, 12},
-		{12, time.Second, 2, 0},
-		{13, time.Second, 524_289, 12},
-		{13, time.Second, 524_290, 0},
-		{16, time.Second, 65_537, 15},
-		{16, time.Second, 65_538, 14},
-		{24, time.Second, 257, 23},
-		{24, time.Second, 258, 22},
-		{24, time.Second, 1_048_321, 12},
-		{24, time.Second, 1_048_322, 0},
+		{0, time.Second, 1, false, 0, 0},
+		{0, time.Second, 16, false, 0, 0},
+		{0, time.Second, 17, false, 1, 0},
+		{0, time.Second, 8_703, false, 9, 0},
+		{0, time.Second, 8_704, false, 10, 0},
+		{0, time.Second, 10_800, false, 10, 0}, // 3 hours.
+		{0, time.Second, 69_631, false, 12, 0},
+		{0, time.Second, 69_632, false, noBlock, 15},
+		{0, time.Second, 126_977, false, noBlock, 15},
+		{0, time.Second, 126_978, false, noBlock, 14},
+		{0, time.Second, 1_044_481, false, noBlock, 12},
+		{0, time.Second, 1_044_482, false, noBlock, 0},
+		{0, time.Second, 1, true, noBlock, 20},
+		{0, time.Second, 10_800, true, noBlock, 18},
+		{0, time.Minute, 3_600, false, 8, 0},
+		{0, time.Minute, 86_400, false, noBlock, 15}, // a day at one-minute buckets.
+		{0, time.Minute, 1_044_480, false, noBlock, 12},
+		{0, time.Minute, 1_044_540, false, noBlock, 0},
+		{8, time.Second, 1, false, noBlock, 0},
+		{8, time.Second, 10_800, false, noBlock, 0}, // a block id would reach, but 4-byte words do not fit.
+		{11, time.Second, 1, false, noBlock, 0},
+		{12, time.Second, 1, false, noBlock, 12},
+		{12, time.Second, 2, false, noBlock, 0},
+		{12, time.Second, 544, false, noBlock, 0},
+		{13, time.Second, 271, false, noBlock, 12},
+		{13, time.Second, 272, false, 5, 0},
+		{13, time.Second, 524_289, false, noBlock, 12},
+		{13, time.Second, 524_290, false, noBlock, 0},
+		{16, time.Second, 196_609, false, noBlock, 14},
+		{16, time.Second, 196_610, false, noBlock, 13},
+		{24, time.Second, 257, false, 4, 0},
+		{24, time.Second, 257, true, noBlock, 23},
+		{24, time.Second, 130_817, false, noBlock, 15},
+		{24, time.Second, 130_818, false, noBlock, 14},
+		{24, time.Second, 1_048_321, false, noBlock, 12},
+		{24, time.Second, 1_048_322, false, noBlock, 0},
 	}
 	for _, tc := range cases {
-		name := fmt.Sprintf("countBits=%d/precision=%s/window=%ds", tc.countBits, tc.precision, tc.windowSeconds)
+		name := fmt.Sprintf("countBits=%d/precision=%s/window=%ds/fingerprint=%t",
+			tc.countBits, tc.precision, tc.windowSeconds, tc.fingerprint)
 		t.Run(name, func(t *testing.T) {
 			c := newTestCache(t, Config{
-				Precision:  tc.precision,
-				WindowSize: time.Duration(tc.windowSeconds) * time.Second,
-				CountBits:  tc.countBits,
+				Precision:       tc.precision,
+				WindowSize:      time.Duration(tc.windowSeconds) * time.Second,
+				CountBits:       tc.countBits,
+				FingerprintKeys: tc.fingerprint,
 			})
 
 			countBits := Config{CountBits: tc.countBits}.countBits()
 			want := newWideLayout(countBits)
-			if tc.wantCountBits != 0 {
+			switch {
+			case tc.wantBlock != noBlock:
+				want = newCompactLayout(countBits, uint(tc.wantBlock))
+			case tc.wantCountBits != 0:
 				want = newNarrowLayout(countBits, tc.wantCountBits)
 			}
 			if c.layout != want {
 				t.Fatalf("layout = %+v, want %+v", c.layout, want)
 			}
-			narrow, wide := c.narrowShards != nil, c.wideShards != nil
-			if narrow != (tc.wantCountBits != 0) || narrow == wide {
-				t.Fatalf("4-byte shards set = %t, 8-byte shards set = %t, want 4-byte words = %t",
-					narrow, wide, tc.wantCountBits != 0)
+			requireShardsOfLayout(t, c)
+			if fingerprinted := c.fingerprinted != nil; fingerprinted != tc.fingerprint {
+				t.Fatalf("fingerprinted shards set = %t, want %t", fingerprinted, tc.fingerprint)
 			}
-			if tc.windowSeconds > c.layout.maxWindow() {
-				t.Fatalf("picked a layout whose maxWindow %d is below the window", c.layout.maxWindow())
+			if !layoutFitsWindow(c.layout, tc.windowSeconds) {
+				t.Fatalf("picked a layout %+v that does not fit the window", c.layout)
 			}
 		})
+	}
+}
+
+// requireShardsOfLayout fails the test unless c holds exactly one set of
+// shards, of the width its layout calls for.
+func requireShardsOfLayout(t *testing.T, c *Cache) {
+	t.Helper()
+	compact, narrow, wide := c.compactShards != nil, c.narrowShards != nil, c.wide != nil
+	if f := c.fingerprinted; f != nil {
+		narrow, wide = narrow || f.narrow != nil, wide || f.wide != nil
+	}
+	wantCompact := c.layout.fitsCompactWords()
+	wantNarrow := !wantCompact && c.layout.fitsNarrowWords()
+	if compact != wantCompact || narrow != wantNarrow || wide == (wantCompact || wantNarrow) {
+		t.Fatalf("2-byte shards set = %t, 4-byte %t, 8-byte %t, fingerprinted %t, for layout %+v",
+			compact, narrow, wide, c.fingerprinted != nil, c.layout)
 	}
 }
 
@@ -187,14 +226,16 @@ func differentialCases() []differentialCase {
 }
 
 // TestWordWidthsAgreeOnEveryCall replays one random sequence per configuration
-// on the cache New builds, on the same configuration forced onto 8-byte words
-// and onto 4-byte words whose 4-bit count spills after 15 events, on the first
-// and the last of these keyed by fingerprint, and on the reference model. The sequence mixes in-order events, bursts on one bucket,
-// out-of-order and late events, reads before and after the mark, idle keys,
-// jumps of the mark by a few windows, by more than a 4-byte word reaches and by
-// years, and sweeps. Every Store and Get must return the same on all six, and
-// every 64 steps the caches must agree on Stats and on the events each key
-// retains.
+// on the cache New builds, on the same configuration forced onto 8-byte words,
+// onto the 4-byte words New would pick without the compact ones, onto 4-byte
+// words whose 4-bit count spills after 15 events and onto every compact layout
+// of compactTestLayouts, on the fingerprinting caches New builds and with the
+// 4-bit count, and on the reference model. The sequence mixes in-order events,
+// bursts on one bucket, out-of-order and late events, reads before and after
+// the mark, idle keys, jumps of the mark by a few windows, by more than a
+// 4-byte word reaches and by years, and sweeps. Every Store and Get must return
+// the same on all of them, and every 64 steps the caches must agree on Stats
+// and on the events each key retains.
 func TestWordWidthsAgreeOnEveryCall(t *testing.T) {
 	for _, tc := range differentialCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -219,9 +260,13 @@ func requireWordWidthsAgree(t *testing.T, tc differentialCase) {
 	caches := []*Cache{
 		newTestCache(t, cfg),
 		newTestCacheWithLayout(t, cfg, newWideLayout(cfg.countBits())),
+		newTestCacheWithLayout(t, cfg, cfg.bucketLayout()),
 		newTestCacheWithLayout(t, cfg, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
 		newTestCache(t, fingerprinted),
 		newTestCacheWithLayout(t, fingerprinted, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
+	}
+	for _, layout := range compactTestLayouts(cfg) {
+		caches = append(caches, newTestCacheWithLayout(t, cfg, layout))
 	}
 	seq := newDifferentialSequence(tc, caches[0].layout)
 	model := newWindowModel(int64(cfg.Precision/time.Second), int64(cfg.WindowSize/time.Second), caches[0].layout)
@@ -464,14 +509,15 @@ func narrowLimitConfig() Config {
 // the offsets of the two from the base then cover everything up to maxOffset,
 // which a word of the newest bucket reaches when the cutoff sits just below a
 // granule boundary. The cache must agree with the same configuration on
-// 8-byte words and with the model at every step.
+// 8-byte words, on the compact words New picks for it and with the model at
+// every step.
 func TestWindowAtTheLimitReachesTheLastOffset(t *testing.T) {
 	cfg := narrowLimitConfig()
-	narrow := newTestCache(t, cfg)
+	narrow := newTestCacheWithLayout(t, cfg, cfg.bucketLayout())
 	if narrow.narrowShards == nil || narrow.layout.maxWindow() != int64(cfg.WindowSize/time.Second) {
 		t.Fatalf("layout = %+v, want 4-byte words whose maxWindow is the window", narrow.layout)
 	}
-	caches := []*Cache{narrow, newTestCacheWithLayout(t, cfg, newWideLayout(cfg.countBits()))}
+	caches := []*Cache{narrow, newTestCacheWithLayout(t, cfg, newWideLayout(cfg.countBits())), newTestCache(t, cfg)}
 	model := newWindowModel(1, int64(cfg.WindowSize/time.Second), narrow.layout)
 
 	l := narrow.layout
@@ -498,10 +544,13 @@ func TestWindowAtTheLimitReachesTheLastOffset(t *testing.T) {
 // further than a 4-byte word reaches from its base: its words still decode from
 // the base it was last stored under, so Get counts none of them, a Store
 // replaces them with its own event, and a sweep removes the keys nobody touched.
+// TestCompactIdleKeyFarBehindTheCutoff covers the compact words New picks for
+// the same window.
 func TestIdleKeyFarBehindTheCutoff(t *testing.T) {
 	for _, gap := range []int64{3*512 + 5, 1 << 20, 1 << 36} {
 		t.Run(fmt.Sprint(gap), func(t *testing.T) {
-			c := newTestCache(t, narrowLimitConfig())
+			cfg := narrowLimitConfig()
+			c := newTestCacheWithLayout(t, cfg, cfg.bucketLayout())
 			if c.narrowShards == nil || c.layout.maxOffset != 511 {
 				t.Fatalf("layout = %+v, want 4-byte words with 9 offset bits", c.layout)
 			}
@@ -566,12 +615,15 @@ func TestStaleCutoffReadsTheEntryFromItsOwnBase(t *testing.T) {
 	}
 }
 
-// TestNarrowWordSpillsAtItsCount drives the production configuration, a 3-hour
-// window of one-second buckets with 18 count bits, past the count of one 4-byte
-// word: the bucket continues in a second word with the same timestamp, in order
-// and out of order, and every event is counted.
+// TestNarrowWordSpillsAtItsCount drives the production configuration on the
+// 4-byte words New picks for it without the compact ones, a 3-hour window of
+// one-second buckets with 18 count bits, past the count of one 4-byte word:
+// the bucket continues in a second word with the same timestamp, in order and
+// out of order, and every event is counted. TestCompactCountTakesOneWordPerDigit
+// covers the compact words.
 func TestNarrowWordSpillsAtItsCount(t *testing.T) {
-	c := newTestCache(t, Config{Precision: time.Second, WindowSize: 3 * time.Hour, EpochUnit: EpochInSeconds})
+	cfg := Config{Precision: time.Second, WindowSize: 3 * time.Hour, EpochUnit: EpochInSeconds}
+	c := newTestCacheWithLayout(t, cfg, cfg.bucketLayout())
 	if c.narrowShards == nil || c.layout.maxCount != 1<<18-1 {
 		t.Fatalf("layout = %+v, want 4-byte words with an 18-bit count", c.layout)
 	}

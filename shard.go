@@ -10,7 +10,9 @@ import (
 // to shards by a hash of the key, so operations on different shards proceed
 // concurrently. Its entries hold their buckets in words of type W, the width New
 // picked for the Cache, and its map is keyed by K: the key itself, or its
-// fingerprint when Config.FingerprintKeys is set.
+// fingerprint when Config.FingerprintKeys is set. A Cache of compact words wraps
+// shard[uint16, string] in a compactShard, which replaces its store, count and
+// sweep: the methods below never touch a compact entry.
 type shard[W word, K shardKey] struct {
 	// rejects comes first, and is padded to a whole cache line, so the atomic
 	// writes of the rejection paths never invalidate the line holding mu and
@@ -29,7 +31,8 @@ type shard[W word, K shardKey] struct {
 	layout bucketLayout
 	// windowBuckets is the most distinct buckets a key can retain,
 	// WindowSize/Precision rounded up, which bounds how far an entry's array
-	// grows (see grownCapacity). Read-only, and read only when an array is full.
+	// grows (see grownCapacity and compactWindowWords). Read-only, and read only
+	// when an array is full.
 	windowBuckets int
 }
 
@@ -79,13 +82,15 @@ func newShards[W word, K shardKey](count int, layout bucketLayout, windowBuckets
 
 // rejectsOf returns a pointer to the rejection counters of each shard, in
 // shard order.
-func rejectsOf[W word, K shardKey](shards []*shard[W, K]) []*shardRejects {
+func rejectsOf[S interface{ rejectCounters() *shardRejects }](shards []S) []*shardRejects {
 	rejects := make([]*shardRejects, len(shards))
 	for i, s := range shards {
-		rejects[i] = &s.rejects
+		rejects[i] = s.rejectCounters()
 	}
 	return rejects
 }
+
+func (s *shard[W, K]) rejectCounters() *shardRejects { return &s.rejects }
 
 // store records timestamp for key and returns the resulting live count, or
 // LateEvent when timestamp has already expired under the cutoff in force at the

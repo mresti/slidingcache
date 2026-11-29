@@ -10,19 +10,19 @@ import (
 
 // TestConfigCountBitsValidation pins the accepted values of Config.CountBits and
 // the layout each of them selects for a one-minute window, including the zero
-// value that stands for the default width: 4-byte words whose count takes every
-// bit the window leaves, except at the narrowest CountBits, whose base is too
-// coarse for them.
+// value that stands for the default width: compact words in blocks of 4
+// seconds, except at the narrowest CountBits, whose base is too coarse for them
+// and for 4-byte words.
 func TestConfigCountBitsValidation(t *testing.T) {
 	t.Run("accepted", func(t *testing.T) {
 		cases := []struct {
 			countBits int
 			want      bucketLayout
 		}{
-			{0, newNarrowLayout(defaultCountBits, 19)},
+			{0, newCompactLayout(defaultCountBits, 2)},
 			{minCountBits, newWideLayout(minCountBits)},
-			{defaultCountBits, newNarrowLayout(defaultCountBits, 19)},
-			{maxCountBits, newNarrowLayout(maxCountBits, 23)},
+			{defaultCountBits, newCompactLayout(defaultCountBits, 2)},
+			{maxCountBits, newCompactLayout(maxCountBits, 2)},
 		}
 		for _, tc := range cases {
 			t.Run(fmt.Sprint(tc.countBits), func(t *testing.T) {
@@ -35,12 +35,15 @@ func TestConfigCountBitsValidation(t *testing.T) {
 				if c.layout != tc.want {
 					t.Fatalf("layout = %+v, want %+v", c.layout, tc.want)
 				}
-				for _, s := range c.narrowShards {
-					if s.layout != tc.want || !tc.want.fitsNarrowWords() {
-						t.Fatalf("4-byte shard layout = %+v, want %+v", s.layout, tc.want)
+				for _, s := range c.compactShards {
+					if s.layout != tc.want || !tc.want.fitsCompactWords() {
+						t.Fatalf("2-byte shard layout = %+v, want %+v", s.layout, tc.want)
 					}
 				}
-				for _, s := range c.wideShards {
+				if c.narrowShards != nil {
+					t.Fatalf("4-byte shards set, want the layout %+v", tc.want)
+				}
+				for _, s := range c.wide.list() {
 					if s.layout != tc.want || tc.want.fitsNarrowWords() {
 						t.Fatalf("8-byte shard layout = %+v, want %+v", s.layout, tc.want)
 					}

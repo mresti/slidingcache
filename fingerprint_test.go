@@ -55,7 +55,7 @@ func TestFingerprintKeysKeepsOnlyFingerprintedShards(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newFingerprintTestCache(t, tc.cfg)
-			if c.narrowShards != nil || c.wideShards != nil {
+			if c.compactShards != nil || c.narrowShards != nil || c.wide != nil {
 				t.Fatal("a fingerprinting cache also holds shards keyed by the key string")
 			}
 			f := c.fingerprinted
