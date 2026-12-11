@@ -1,23 +1,34 @@
 package slidingcache
 
-// bucket packs one Precision bucket of a key into a single 8-byte word: the
-// bucket timestamp in the high bits and the number of events that landed in it
-// in the low bits. How the word is split is not fixed by this type; a
-// bucketLayout decides it per Cache, and every read and write of a word goes
-// through one.
+import "math"
+
+// word packs one Precision bucket of a key: the bucket timestamp in the high
+// bits and the number of events that landed in it in the low bits. How the word
+// is split is not fixed by this type; a bucketLayout decides it per Cache, and
+// every read and write of a word goes through one.
+//
+// A word comes in two widths. An 8-byte word has room for the whole timestamp,
+// a 4-byte word only for its low bits, the timestamp modulo 2^offsetBits
+// seconds. Either way the entry's base supplies the rest: every timestamp an
+// entry retains lies less than 2^offsetBits seconds after its base, so
+// subtracting the base's own low bits in the word's width, which wraps, gives
+// the distance of a timestamp from the base whatever its high bits were. New
+// picks one width per Cache (see Config.bucketLayout), so no operation branches
+// on it: entry and shard are generic over the word, and the compiler builds
+// each of them once per width.
 //
 // Events that share a bucket are indistinguishable to the window semantics, so
 // storing a count instead of one timestamp per event is lossless. Packing that
 // count next to the timestamp instead of beside it in a struct halves the size
 // of a bucket, and keeps ordering comparisons a plain integer comparison on the
-// word: the timestamp occupies the most significant bits, so a larger timestamp
-// always makes a larger word whatever the count.
+// word taken relative to the base: the timestamp occupies the most significant
+// bits, so a later timestamp always makes a larger word whatever the count.
 //
 // The count occupying the low bits also makes counting one more event into a
 // bucket an increment of the word itself, which is what the record methods do
 // once accepts has confirmed there is room; incrementing a full count would
 // carry into the timestamp instead.
-type bucket int64
+type word interface{ uint32 | uint64 }
 
 const (
 	// defaultCountBits is the count width of a Config that leaves CountBits
@@ -30,108 +41,229 @@ const (
 	// excluding real Unix epochs. Config.CountBits documents both ends.
 	minCountBits = 8
 	maxCountBits = 24
+	// minNarrowCountBits is the narrowest count a 4-byte word is given: a window
+	// that leaves fewer bits for the count gets 8-byte words instead, because
+	// below 4,095 events per word a busy bucket spills into enough words to lose
+	// what the narrower word saves.
+	minNarrowCountBits = 12
+	// narrowWordBits is the width of a 4-byte word, in bits.
+	narrowWordBits = 32
+	// baseBits is the width of the base an entry keeps (see entry.base).
+	baseBits = 32
 )
 
 // bucketLayout fixes, for one Cache, how a bucket word is split between the
-// timestamp and the count: the low countBits hold the count, the remaining
-// 63-countBits bits hold the bucket timestamp in seconds.
+// timestamp and the count, and how coarse the base of an entry is.
 //
 // It is built once by New and copied by value into the Cache and into every
 // shard, and the entry methods take it by value as well. Holding it by value
 // costs about 3% on Store against the compile-time constants it replaces, and
 // is the cheapest of the variants measured: a pointer field adds a load and an
-// aliasing barrier the compiler cannot see through, and deriving the bounds
-// from countBits on the fly pushes the record methods past the inliner's
-// budget.
+// aliasing barrier the compiler cannot see through, and deriving the count
+// bounds from countBits on the fly pushes the record methods past the
+// inliner's budget.
+//
+// It must keep to four fields: the compiler keeps a struct of up to four
+// fields in registers, and copies a larger one through memory at every inlined
+// method that takes it, which cost 20-40% on Store when the timestamp range
+// was two more fields. The range is derived from baseShift instead.
 type bucketLayout struct {
+	// countBits is the width of the count in a word; the rest of the word holds
+	// the timestamp, or its low bits in a 4-byte word.
 	countBits uint
 	// maxCount is both the largest count a word holds and the mask that reads
 	// it back. A bucket that reaches it spills into a further word with the same
 	// timestamp, so no event is lost.
 	maxCount int
-	// minTimestamp and maxTimestamp bound the bucket timestamps, in seconds,
-	// that fit in the high bits of a word. Store and Get reject anything beyond
-	// them, because packing such a timestamp would overflow into the sign bit.
-	minTimestamp int64
-	maxTimestamp int64
+	// baseShift is the granularity of an entry's base: the base is a multiple of
+	// 2^baseShift seconds, stored divided by it, which is what lets 32 bits
+	// cover the whole range of timestamps below.
+	baseShift uint
+	// maxOffset is the furthest, in seconds, a timestamp may lie after its
+	// entry's base and still be told apart by a word.
+	maxOffset int64
 }
 
-func newBucketLayout(countBits int) bucketLayout {
+// newWideLayout returns the layout of 8-byte words for Config.CountBits
+// countBits: the count in the low countBits bits and the whole timestamp above
+// it, which every window fits.
+func newWideLayout(countBits int) bucketLayout {
 	bits := uint(countBits)
+	return newLayout(countBits, bits, 1<<(63-bits)-1)
+}
+
+// newNarrowLayout returns the layout of 4-byte words with wordCountBits count
+// bits for Config.CountBits countBits: the low 32-wordCountBits bits of the
+// timestamp above the count.
+func newNarrowLayout(countBits int, wordCountBits uint) bucketLayout {
+	return newLayout(countBits, wordCountBits, 1<<(narrowWordBits-wordCountBits)-1)
+}
+
+func newLayout(countBits int, wordCountBits uint, maxOffset int64) bucketLayout {
 	return bucketLayout{
-		countBits:    bits,
-		maxCount:     1<<bits - 1,
-		minTimestamp: -1 << (63 - bits),
-		maxTimestamp: 1<<(63-bits) - 1,
+		countBits: wordCountBits,
+		maxCount:  1<<wordCountBits - 1,
+		baseShift: uint(64 - countBits - baseBits),
+		maxOffset: maxOffset,
 	}
 }
 
-// inRange reports whether a bucket timestamp is representable in this layout.
+// rangeBits is the number of bits, beside the sign, of the bucket timestamps
+// Store and Get accept: those a word of 63-CountBits timestamp bits packs,
+// whatever the width of the cache's words. The base's granularity is chosen so
+// that 32 bits cover them, so it follows from baseShift.
+func (l bucketLayout) rangeBits() uint { return (l.baseShift + baseBits - 1) & 63 }
+
+// minTimestamp and maxTimestamp bound the bucket timestamps, in seconds, that
+// Store and Get accept.
+func (l bucketLayout) minTimestamp() int64 { return -1 << l.rangeBits() }
+
+func (l bucketLayout) maxTimestamp() int64 { return 1<<l.rangeBits() - 1 }
+
+// maxWindow is the longest WindowSize, in seconds, whose buckets this layout
+// tells apart. An entry rebased under a cutoff keeps timestamps from one past
+// the cutoff to the high-water mark, a window after the cutoff, and its base
+// lies up to 2^baseShift-1 seconds before the first of them; the last must lie
+// within maxOffset of the base.
+func (l bucketLayout) maxWindow() int64 {
+	return l.maxOffset + 2 - 1<<l.baseShift
+}
+
+// fitsNarrowWords reports whether every word of this layout fits 4 bytes: the
+// word of the furthest offset with a full count.
+func (l bucketLayout) fitsNarrowWords() bool {
+	return l.floor(l.maxOffset)|int64(l.maxCount) <= math.MaxUint32
+}
+
+// inRange reports whether a bucket timestamp is accepted by this layout.
+// A timestamp fits rangeBits bits beside its sign exactly when shifting those
+// bits out leaves nothing but copies of the sign.
 func (l bucketLayout) inRange(timestamp int64) bool {
-	return timestamp >= l.minTimestamp && timestamp <= l.maxTimestamp
+	return timestamp>>l.rangeBits() == timestamp>>63
 }
 
-// newBucket packs a bucket timestamp and an event count into one word. The
-// timestamp must be in range, which Store and Get guarantee by rejecting epochs
-// outside it, and the count must not exceed maxCount.
-func (l bucketLayout) newBucket(timestamp int64, count int) bucket {
-	return bucket(timestamp<<l.countBits | int64(count))
+// floor packs a bucket timestamp with a count of zero into the bits of an
+// 8-byte word; a 4-byte word keeps the low half. The record methods add the
+// count to it, the searches compare words against the floor of their target,
+// and an entry's words are taken relative to the floor of its base.
+//
+// The layout's methods work on the bits of a word held in an int64 rather than
+// on the word type, so that they are plain functions: the inliner charges a
+// call from one generic method into another extra, which pushed the record
+// methods past its budget, and the compiled code loads a dictionary for it.
+//
+// Every shift by countBits or baseShift is masked to 63, which neither ever
+// exceeds: an unmasked shift by a variable costs a compare and a select on each
+// use, for the counts of 64 and more that Go defines and the hardware does not.
+func (l bucketLayout) floor(timestamp int64) int64 { return timestamp << (l.countBits & 63) }
+
+// offset unpacks the timestamp of a word taken relative to the floor of a base:
+// the distance between the two timestamps, in seconds.
+func (l bucketLayout) offset(relative int64) int64 { return relative >> (l.countBits & 63) }
+
+func (l bucketLayout) count(w int64) int { return int(w & int64(l.maxCount)) }
+
+func (l bucketLayout) full(w int64) bool { return l.count(w) == l.maxCount }
+
+// sameBucket reports whether w holds the timestamp floor is the floor of, and
+// accepts whether it also has room for one more event. Two words of one
+// timestamp differ only in their count bits, so their XOR is then w's count,
+// with no bit above them; of two different timestamps within maxOffset of each
+// other, it has timestamp bits set, which make it exceed any count or, in the
+// sign bit of an 8-byte word, negative. Both words are the bits of the same
+// word type.
+func (l bucketLayout) sameBucket(w, floor int64) bool { return (w^floor)>>(l.countBits&63) == 0 }
+
+func (l bucketLayout) accepts(w, floor int64) bool {
+	x := w ^ floor
+	return x >= 0 && x < int64(l.maxCount)
 }
 
-func (l bucketLayout) timestamp(b bucket) int64 { return int64(b) >> l.countBits }
+// base expands the stored base of an entry into seconds.
+func (l bucketLayout) base(stored int32) int64 { return int64(stored) << (l.baseShift & 63) }
 
-func (l bucketLayout) count(b bucket) int { return int(int64(b) & int64(l.maxCount)) }
-
-func (l bucketLayout) full(b bucket) bool { return l.count(b) == l.maxCount }
-
-// accepts reports whether one more event at timestamp can be counted into b,
-// which requires b to be the bucket of that timestamp and to have room left.
-func (l bucketLayout) accepts(b bucket, timestamp int64) bool {
-	return l.timestamp(b) == timestamp && !l.full(b)
+// baseFor returns the stored base an entry takes under cutoff: one past the
+// cutoff, rounded down to the base's granularity, and never below the range,
+// where a cache that has not observed an epoch yet puts its cutoff. The
+// conversion is exact: the range spans 2^(64-CountBits) seconds, which
+// baseShift divides down to the 2^32 values of an int32, and math.MinInt32
+// stands for minTimestamp.
+func (l bucketLayout) baseFor(cutoff int64) int32 {
+	return int32(max((cutoff+1)>>(l.baseShift&63), math.MinInt32)) //nolint:gosec // in range, see above.
 }
 
-// floor is the smallest word whose timestamp is timestamp, used as a
-// binary-search target so the search compares packed words without unpacking
-// them. It is only meaningful for a timestamp within the representable range,
-// which lowerBound checks before calling it.
-func (l bucketLayout) floor(timestamp int64) bucket { return bucket(timestamp << l.countBits) }
+// unknownTotal is the smallest entry total that is not exact: a key retaining
+// that many events or more no longer tracks its total, but sums its words
+// instead, and the first Store that finds the sum back below unknownTotal
+// records it again (see entry.recount). A Store adds its event to the total
+// unconditionally, which cannot wrap: it starts from at most unknownTotal,
+// half of what a uint32 holds, and recounts before it returns whenever it
+// reaches unknownTotal.
+const unknownTotal = 1 << 31
 
 // entry holds the buckets of a single key.
 //
 // Invariants, maintained by every method below:
 //
+//   - every timestamp in buckets lies at or after base and at most maxOffset
+//     seconds after it. A Store moves base to one past the cutoff it prunes
+//     with, rounded down to the base's granularity, which every timestamp it
+//     keeps or records is after by less than the window plus that granularity,
+//     and New gives a layout only to a window it fits (see maxWindow).
 //   - buckets is sorted by timestamp, non-decreasing. Adjacent buckets share a
 //     timestamp only when the earlier one is full, which is how a bucket that
 //     outgrows the count of one word spills into the next.
 //   - every count is >= 1: a bucket exists only once an event landed in it.
-//   - total equals the sum of the counts, expired buckets included. It is the
-//     number of events physically retained, which liveCount and prune keep in
-//     step with the slice.
+//   - total equals the sum of the counts, expired buckets included, or is
+//     unknownTotal when that sum does not fit below it, and exceeds it only
+//     within a Store. It is the number of events physically retained, which
+//     liveCount and prune keep in step with the slice.
 //   - len(buckets) is bounded by WindowSize/Precision once the key has been
 //     pruned, regardless of the event rate, because the live window spans that
 //     many distinct timestamps, plus one extra word per full bucket count that a
 //     single timestamp receives. Between a prune and the next one the
 //     length may exceed the bound by the expired prefix, which the next Store or
 //     sweep of the key drops.
-type entry struct {
-	buckets []bucket
-	total   int
+//
+// total and base are 32 bits each so that, beside the slice header, the entry
+// fills the 32-byte size class exactly: an int64 for either would put it in the
+// 48-byte class, 16 bytes more on every key.
+type entry[W word] struct {
+	buckets []W
+	total   uint32
+	// base is the timestamp every word is decoded against, in units of
+	// 2^baseShift seconds (see bucketLayout.base).
+	base int32
 }
 
-// newEntry returns the entry of a key whose first event landed at timestamp.
-func newEntry(l bucketLayout, timestamp int64) *entry {
-	return &entry{buckets: []bucket{l.newBucket(timestamp, 1)}, total: 1}
+// newEntry returns the entry of a key whose first event landed at timestamp,
+// stored under cutoff.
+func newEntry[W word](l bucketLayout, timestamp, cutoff int64) *entry[W] {
+	return &entry[W]{buckets: []W{W(l.floor(timestamp)) | 1}, total: 1, base: l.baseFor(cutoff)}
 }
+
+// rebase moves the base under cutoff, for a Store that has just pruned the
+// entry under that cutoff: every timestamp the entry keeps is after it, and so
+// is every one the Store can record. Moving the base touches no word, since a
+// word keeps only the low bits of its timestamp.
+//
+// Only Store rebases. Get and the janitor read their cutoff before they take
+// the shard lock, so it can be older than the one the entry was last rebased
+// under, and moving the base back to it could put retained timestamps out of a
+// word's reach.
+func (e *entry[W]) rebase(l bucketLayout, cutoff int64) { e.base = l.baseFor(cutoff) }
 
 // insert records one event at timestamp.
 //
-// It is the composition of inOrder, recordInOrder and recordOutOfOrder. The hot
-// path in shard.store calls those three directly instead of insert: inOrder and
-// recordInOrder each fit the inliner's budget, so an in-order event is recorded
-// without a call at all, whereas insert combines them with the out-of-order path
-// and no longer fits, which would cost a call on every Store. Only the
-// out-of-order path, which does not fit either, pays one.
-func (e *entry) insert(l bucketLayout, timestamp int64) {
+// It is the composition of countOne, inOrder, recordInOrder and
+// recordOutOfOrder. The hot path in shard.store calls those directly instead of
+// insert: inOrder and recordInOrder each fit the inliner's budget, so an
+// in-order event is recorded without a call at all, whereas insert combines
+// them with the out-of-order path and no longer fits, which would cost a call
+// on every Store. Only the out-of-order path, which does not fit either, pays
+// one.
+func (e *entry[W]) insert(l bucketLayout, timestamp int64) {
+	e.countOne()
 	if e.inOrder(l, timestamp) {
 		e.recordInOrder(l, timestamp)
 		return
@@ -142,9 +274,14 @@ func (e *entry) insert(l bucketLayout, timestamp int64) {
 // inOrder reports whether timestamp is at least as new as every stored bucket,
 // which includes repeats of the newest one. Such arrivals are recorded without
 // searching or shifting anything.
-func (e *entry) inOrder(l bucketLayout, timestamp int64) bool {
+//
+// It compares the newest word, taken relative to the base, against the last
+// word timestamp can have, which takes no unpacking; timestamp is one a Store
+// is about to record, so it lies within the entry's reach.
+func (e *entry[W]) inOrder(l bucketLayout, timestamp int64) bool {
 	n := len(e.buckets)
-	return n == 0 || timestamp >= l.timestamp(e.buckets[n-1])
+	floorBase, floor := e.relativeFloor(l, timestamp)
+	return n == 0 || e.buckets[n-1]-floorBase <= floor|W(l.maxCount)
 }
 
 // recordInOrder counts an event for which inOrder returned true: it increments
@@ -153,14 +290,26 @@ func (e *entry) inOrder(l bucketLayout, timestamp int64) bool {
 // has no room left. A hot key therefore pays an increment per event rather than
 // a slice growth, and its bucket count tracks elapsed time instead of event
 // volume.
-func (e *entry) recordInOrder(l bucketLayout, timestamp int64) {
-	e.total++
-	if n := len(e.buckets); n > 0 && l.accepts(e.buckets[n-1], timestamp) {
+//
+// The event lies within maxOffset of the newest bucket, as every timestamp a
+// Store records does of every one the entry keeps, so the newest word and the
+// floor of the event compare as stored, base or not.
+func (e *entry[W]) recordInOrder(l bucketLayout, timestamp int64) {
+	floor := W(l.floor(timestamp))
+	if n := len(e.buckets); n > 0 && l.accepts(int64(e.buckets[n-1]), int64(floor)) {
 		e.buckets[n-1]++
 		return
 	}
-	e.buckets = append(e.buckets, l.newBucket(timestamp, 1))
+	e.buckets = append(e.buckets, floor|1)
 }
+
+// countOne adds one event to total. The record methods leave total to it, so
+// that a Store counts its event in one place and recounts an entry that
+// reached unknownTotal before it returns.
+func (e *entry[W]) countOne() { e.total++ }
+
+// exact reports whether total is the number of events the entry retains.
+func (e *entry[W]) exact() bool { return e.total < unknownTotal }
 
 // recordOutOfOrder counts an event older than the newest bucket. It increments
 // the first word of the event's timestamp that still has room, and creates a
@@ -169,44 +318,103 @@ func (e *entry) recordInOrder(l bucketLayout, timestamp int64) {
 // a new word pays the shift; repeats of an existing bucket cost an increment, so
 // a hot key that receives jittered timestamps cannot degrade into a memmove per
 // event.
-func (e *entry) recordOutOfOrder(l bucketLayout, timestamp int64) {
-	e.total++
-	i := e.lowerBound(l, timestamp)
-	for ; i < len(e.buckets) && l.timestamp(e.buckets[i]) == timestamp; i++ {
-		if !l.full(e.buckets[i]) {
+func (e *entry[W]) recordOutOfOrder(l bucketLayout, timestamp int64) {
+	floor := W(l.floor(timestamp))
+	i := e.bisect(e.relativeFloor(l, timestamp))
+	for ; i < len(e.buckets) && l.sameBucket(int64(e.buckets[i]), int64(floor)); i++ {
+		if !l.full(int64(e.buckets[i])) {
 			e.buckets[i]++
 			return
 		}
 	}
 	e.buckets = append(e.buckets, 0)
 	copy(e.buckets[i+1:], e.buckets[i:])
-	e.buckets[i] = l.newBucket(timestamp, 1)
+	e.buckets[i] = floor | 1
 }
 
 // firstAlive returns the index of the first bucket that is still alive
 // (timestamp > cutoff). Because the slice is sorted, expired buckets form a
-// prefix, so the index doubles as the length of that prefix. cutoff+1 cannot
-// overflow: cutoff is derived from a high-water mark minus a WindowSize of at
-// least one second, and lowerBound saturates on a cutoff that lies outside the
-// representable bucket range.
-func (e *entry) firstAlive(l bucketLayout, cutoff int64) int {
-	return e.lowerBound(l, cutoff+1)
+// prefix, so the index doubles as the length of that prefix.
+//
+// Nothing expired and everything expired are answered from the oldest and the
+// newest word: both compare unpacked timestamps, which holds at any cutoff,
+// including the math.MinInt64 of a cache that has not observed an epoch yet, a
+// cutoff older than the base, which Get can hold because it reads its cutoff
+// before the lock, and one far past every bucket of a key left idle. Any other
+// cutoff lies between two stored timestamps, so cutoff+1 is within the
+// entry's reach and the search can take it relative to the base. prune and
+// liveCount spell these steps out so that they inline there.
+func (e *entry[W]) firstAlive(l bucketLayout, cutoff int64) int {
+	floorBase, sinceBase := e.expiry(l, cutoff)
+	switch {
+	case e.aliveFrom(l, 0, floorBase, sinceBase):
+		return 0
+	case !e.aliveFrom(l, len(e.buckets)-1, floorBase, sinceBase):
+		return len(e.buckets)
+	}
+	return e.bisect(e.relativeFloor(l, cutoff+1))
 }
 
 // aliveFrom reports whether every bucket from index i on is still alive under
-// cutoff, which holds trivially when the entry has no bucket at i. Because
-// buckets are sorted, one word answers it: the one at i.
+// the cutoff expiry returned floorBase and sinceBase for, which holds trivially
+// when the entry has no bucket at i. Because buckets are sorted, one word
+// answers it: the one at i.
 //
 // The cutoff moves forward one bucket at a time, so a key stored or read at
 // least once per bucket finds at most its oldest bucket expired: nothing on
 // every call but the first of a bucket, and the oldest bucket on that one.
 // prune and liveCount therefore ask aliveFrom 0 and then 1 before they search
-// the entry, which settles almost every call from its first two words. The
-// check compares the unpacked timestamp, so it cannot overflow whatever the
-// cutoff, and it stays within the inliner's budget, which firstAlive does only
-// without these checks.
-func (e *entry) aliveFrom(l bucketLayout, i int, cutoff int64) bool {
-	return i >= len(e.buckets) || l.timestamp(e.buckets[i]) > cutoff
+// the entry, which settles almost every call from its first two words, and
+// then the newest word, which settles a key left idle for a whole window.
+func (e *entry[W]) aliveFrom(l bucketLayout, i int, floorBase W, sinceBase int64) bool {
+	return i >= len(e.buckets) || l.offset(int64(e.buckets[i]-floorBase)) > sinceBase
+}
+
+// expiry returns the operands with which aliveFrom tests words against cutoff:
+// the floor of the base, and how far the cutoff lies after the base. A word's
+// offset from the base then exceeds the latter exactly when its bucket is
+// alive, wherever the cutoff lies: at the math.MinInt64 of a cache that has not
+// observed an epoch yet, before the base for a Get that read it before the
+// lock, or far past every bucket of a key left idle. The cutoff is raised to
+// lowestCutoff first, which changes no answer, so that the subtraction cannot
+// overflow.
+//
+// Computing both once lets the two or three words prune and liveCount check
+// share the arithmetic on the base, which also happens while the first word is
+// loaded, usually from memory.
+func (e *entry[W]) expiry(l bucketLayout, cutoff int64) (floorBase W, sinceBase int64) {
+	base := l.base(e.base)
+	return W(l.floor(base)), max(cutoff, lowestCutoff) - base
+}
+
+// lowestCutoff lies below every timestamp of every layout, so a cutoff below it
+// expires no more than it does, and it lies far enough above math.MinInt64
+// that subtracting any timestamp from it cannot overflow.
+const lowestCutoff = math.MinInt64 / 2
+
+// retained returns the number of events the entry holds, expired buckets
+// included: total, unless the entry holds too many for it to count. Store
+// returns it, through recount, which also writes an exact sum back.
+func (e *entry[W]) retained(l bucketLayout) int {
+	if e.total >= unknownTotal { // !exact, spelled out to fit the inliner's budget.
+		return e.recount(l)
+	}
+	return int(e.total)
+}
+
+// recount sums the entry's words for an entry whose total is not exact,
+// records the sum as total, which leaves it unknownTotal unless the sum fits
+// below, and returns it.
+//
+// It is kept out of line, and called last, so that the loop stays out of the
+// hot paths that only test for unknownTotal: inlined there, it made the
+// compiler spill registers on every path.
+//
+//go:noinline
+func (e *entry[W]) recount(l bucketLayout) int {
+	sum := sumCounts(l, e.buckets)
+	e.total = totalOf(sum)
+	return sum
 }
 
 // liveCount returns how many of the entry's events are still alive without
@@ -217,57 +425,84 @@ func (e *entry) aliveFrom(l bucketLayout, i int, cutoff int64) bool {
 // of the two is shorter. The prefix is empty or a single bucket for any key
 // stored or read since the cutoff last moved, which is the common case and
 // aliveFrom settles without a search. A key that was written and then left
-// untouched until all of its buckets expired has an empty suffix instead, so it
-// costs the search and no scan, where subtracting its prefix would walk
-// WindowSize/Precision buckets. The worst case is half the entry.
-func (e *entry) liveCount(l bucketLayout, cutoff int64) int {
+// untouched until all of its buckets expired has an empty suffix instead, which
+// aliveFrom settles from the newest word, where subtracting its prefix would
+// walk WindowSize/Precision buckets. The worst case is half the entry.
+//
+// An entry whose total is not exact sums its live suffix, whatever its length.
+func (e *entry[W]) liveCount(l bucketLayout, cutoff int64) int {
+	total := int(e.total)
+	floorBase, sinceBase := e.expiry(l, cutoff)
 	switch {
-	case e.aliveFrom(l, 0, cutoff):
-		return e.total
-	case e.aliveFrom(l, 1, cutoff):
-		return e.total - l.count(e.buckets[0])
+	case !e.exact():
+		return e.liveCountBySum(l, cutoff)
+	case e.aliveFrom(l, 0, floorBase, sinceBase):
+		return total
+	case e.aliveFrom(l, 1, floorBase, sinceBase):
+		return total - l.count(int64(e.buckets[0]))
+	case !e.aliveFrom(l, len(e.buckets)-1, floorBase, sinceBase):
+		return 0
 	}
-	firstAlive := e.firstAlive(l, cutoff)
+	firstAlive := e.bisect(e.relativeFloor(l, cutoff+1))
 	if expired, alive := firstAlive, len(e.buckets)-firstAlive; alive < expired {
 		return sumCounts(l, e.buckets[firstAlive:])
 	}
-	return e.total - sumCounts(l, e.buckets[:firstAlive])
+	return total - sumCounts(l, e.buckets[:firstAlive])
 }
 
-// sumCounts returns the number of events held in buckets.
-func sumCounts(l bucketLayout, buckets []bucket) int {
+// countIfAllAlive returns total and true when the entry's total is exact and
+// none of its buckets has expired under cutoff, which is liveCount's answer on
+// a key stored or read since the cutoff last moved. It is small enough to
+// inline into shard.count, so that the common Get settles without a call and
+// only the others pay for liveCount.
+func (e *entry[W]) countIfAllAlive(l bucketLayout, cutoff int64) (int, bool) {
+	if len(e.buckets) == 0 || e.total >= unknownTotal {
+		return 0, false
+	}
+	base := l.base(e.base)
+	return int(e.total), l.offset(int64(e.buckets[0]-W(l.floor(base)))) > max(cutoff, lowestCutoff)-base
+}
+
+// liveCountBySum is liveCount for an entry whose total is not exact.
+func (e *entry[W]) liveCountBySum(l bucketLayout, cutoff int64) int {
+	return sumCounts(l, e.buckets[e.firstAlive(l, cutoff):])
+}
+
+// sumCounts returns the number of events held in words.
+func sumCounts[W word](l bucketLayout, words []W) int {
 	sum := 0
-	for _, b := range buckets {
-		sum += l.count(b)
+	for _, w := range words {
+		sum += l.count(int64(w))
 	}
 	return sum
 }
 
-// lowerBound returns the index of the first bucket with a timestamp >= target,
-// or len when there is none. It compares packed words against the word target
-// floors to, so the search never unpacks a bucket.
+// relativeFloor returns the floor of the entry's base and the floor of target
+// taken relative to it, the operands of bisect. target must lie within the
+// entry's reach, at or after the base and at most maxOffset after it, where
+// taken relative to the base it would wrap around the word; firstAlive shows
+// how its callers ensure it, and recordOutOfOrder passes a timestamp it is
+// about to record.
+func (e *entry[W]) relativeFloor(l bucketLayout, target int64) (floorBase, floor W) {
+	floorBase = W(l.floor(l.base(e.base)))
+	return floorBase, W(l.floor(target)) - floorBase
+}
+
+// bisect returns the index of the first word that, taken relative to
+// floorBase, is at least floor, or len when there is none: the first bucket
+// with a timestamp at or after the one floor is the relative floor of. Words
+// taken relative to the base order as their timestamps do across the wrap of
+// their low bits, so the search never unpacks a bucket.
 //
-// A target outside the representable range saturates instead of being packed:
-// shifting it into a word would overflow and wrap the comparison around. This is
-// not hypothetical, because firstAlive derives its target from a cutoff, and the
-// cutoff of a cache that has not yet observed an epoch sits at math.MinInt64.
-//
-// The search is hand-rolled rather than delegating to slices.BinarySearchFunc so
-// that it stays within the inliner's budget: every read and write of an entry
-// goes through it, and the call overhead dominates for the short slices that a
-// bounded window produces.
-func (e *entry) lowerBound(l bucketLayout, target int64) int {
-	if target <= l.minTimestamp {
-		return 0
-	}
-	if target > l.maxTimestamp {
-		return len(e.buckets)
-	}
-	floor := l.floor(target)
+// It is hand-rolled rather than delegating to slices.BinarySearchFunc, and kept
+// apart from relativeFloor, so that both stay within the inliner's budget:
+// every read and write of an entry goes through them, and the call overhead
+// dominates for the short slices that a bounded window produces.
+func (e *entry[W]) bisect(floorBase, floor W) int {
 	low, high := 0, len(e.buckets)
 	for low < high {
 		mid := int(uint(low+high) >> 1)
-		if e.buckets[mid] < floor {
+		if e.buckets[mid]-floorBase < floor {
 			low = mid + 1
 		} else {
 			high = mid
@@ -277,9 +512,10 @@ func (e *entry) lowerBound(l bucketLayout, target int64) int {
 }
 
 // prune drops every bucket that is no longer alive (timestamp <= cutoff) and
-// discounts its events from total. A fully expired entry keeps its small backing
-// array: it is about to be refilled by the Store that triggered the prune, and
-// dropping it would make every re-store of an idle key allocate.
+// discounts its events from total, unless total is not exact, which the next
+// Store recounts. A fully expired entry keeps its small backing array: it is
+// about to be refilled by the Store that triggered the prune, and dropping it
+// would make every re-store of an idle key allocate.
 //
 // Surviving buckets are kept in one of three ways, cheapest applicable first:
 //
@@ -292,18 +528,21 @@ func (e *entry) lowerBound(l bucketLayout, target int64) int {
 //   - A forward re-slice, for a long survivor run: dropping the prefix costs
 //     nothing per call, and the next append that outgrows the remaining capacity
 //     reclaims the array while copying only the survivors.
-func (e *entry) prune(l bucketLayout, cutoff int64) {
+func (e *entry[W]) prune(l bucketLayout, cutoff int64) {
 	var firstAlive int
+	floorBase, sinceBase := e.expiry(l, cutoff)
 	switch {
-	case e.aliveFrom(l, 0, cutoff):
+	case e.aliveFrom(l, 0, floorBase, sinceBase):
 		return
-	case e.aliveFrom(l, 1, cutoff):
+	case e.aliveFrom(l, 1, floorBase, sinceBase):
 		firstAlive = 1
+	case !e.aliveFrom(l, len(e.buckets)-1, floorBase, sinceBase):
+		firstAlive = len(e.buckets)
 	default:
-		firstAlive = e.firstAlive(l, cutoff)
+		firstAlive = e.bisect(e.relativeFloor(l, cutoff+1))
 	}
-	e.total -= sumCounts(l, e.buckets[:firstAlive])
 	if firstAlive == len(e.buckets) {
+		e.total = 0
 		if shouldRightSize(cap(e.buckets), 0) {
 			e.buckets = nil
 		} else {
@@ -311,10 +550,13 @@ func (e *entry) prune(l bucketLayout, cutoff int64) {
 		}
 		return
 	}
+	if e.exact() {
+		e.total -= uint32(sumCounts(l, e.buckets[:firstAlive])) //nolint:gosec // at most total, a uint32.
+	}
 
 	alive := e.buckets[firstAlive:]
 	if shouldRightSize(cap(e.buckets), len(alive)) {
-		e.buckets = append([]bucket(nil), alive...)
+		e.buckets = append([]W(nil), alive...)
 		return
 	}
 	if len(alive) <= pruneCopyMaxLen {
@@ -322,6 +564,11 @@ func (e *entry) prune(l bucketLayout, cutoff int64) {
 		return
 	}
 	e.buckets = alive
+}
+
+// totalOf returns the entry total for events retained events.
+func totalOf(events int) uint32 {
+	return uint32(min(events, unknownTotal)) //nolint:gosec // clamped below the uint32 range.
 }
 
 // pruneCopyMaxLen is the survivor count up to which prune shifts the survivors

@@ -402,7 +402,7 @@ point they start counting without any change to the export above.
 | `SweepInterval` | `time.Duration` | no       | `WindowSize`       | Period of the background janitor. May be sub-second (useful in tests). Must be `>= 0`. |
 | `MaxFutureSkew` | `time.Duration` | no       | `0` (disabled)     | Furthest a bucket timestamp may lie ahead of `Clock()` before `Store` and `Get` reject it with `-2`. Must be `>= 0` and a whole multiple of `time.Second`. See [Future events and the `-2` sentinel](#future-events-and-the--2-sentinel). |
 | `Clock`         | `func() int64`  | no       | Unix wall clock    | Current epoch in `EpochUnit`. Consulted only when `MaxFutureSkew > 0`, and only by an event that would advance the high-water mark. `nil` means `time.Now().UnixNano()`/`UnixMilli()`/`Unix()` per `EpochUnit`; setting it without `MaxFutureSkew` is an error. |
-| `CountBits`     | `int`           | no       | `20`               | Width of the per-bucket event count inside a bucket word; the other `63−CountBits` bits hold the bucket timestamp in seconds. Must be `0` (the default) or between `8` and `24`. See [`CountBits` and the epoch range](#countbits-and-the-epoch-range). |
+| `CountBits`     | `int`           | no       | `20`               | Width of the per-bucket event count inside an 8-byte bucket word; the other `63−CountBits` bits hold the bucket timestamp in seconds. It also decides which windows get 4-byte words. Must be `0` (the default) or between `8` and `24`. See [`CountBits` and the epoch range](#countbits-and-the-epoch-range). |
 
 `Precision` and `WindowSize` must be positive, whole-second durations: sub-second
 values (e.g. `500ms`) or non-whole-second values (e.g. `1500ms`) are rejected
@@ -417,8 +417,8 @@ untouched. See [Late events and the `-1` sentinel](#late-events-and-the--1-senti
 
 ### `CountBits` and the epoch range
 
-A bucket word is one `int64`: the low `CountBits` bits hold how many events
-landed in the bucket, the remaining `63−CountBits` bits hold the bucket
+An 8-byte bucket word is one `int64`: the low `CountBits` bits hold how many
+events landed in the bucket, the remaining `63−CountBits` bits hold the bucket
 timestamp in seconds. `CountBits` moves that split, trading events per bucket
 against the range of epochs the cache accepts:
 
@@ -446,6 +446,41 @@ spills bought are real: a bucket that outgrows its count continues into further
 words with the same timestamp. That stays correct, but it costs memory. A key
 taking 20,000 events per bucket needs 79 words per bucket at `CountBits: 8` —
 about 185 KB over a 300-bucket window — against 2.3 KB at 16 or 20.
+
+#### 4-byte words
+
+A key's buckets never span more than the window, so a word needs bits for the
+window, not for the epoch. When the window allows it, `New` stores every bucket
+in a 4-byte word holding the low bits of its timestamp and a count, and each key
+keeps the rest once, as a 32-bit base for all of its words. The base is a
+multiple of `2^(32−CountBits)` seconds, which is what lets 32 bits cover the
+whole epoch range above. The timestamp takes the fewest bits that tell apart
+`WindowSize` plus that granularity, the count the bits left, as long as they are
+at least 12; any other configuration keeps 8-byte words. At the default
+`CountBits`:
+
+| `WindowSize` up to | count bits | events per 4-byte word before spill |
+|---|---|---|
+| 4,097 s (68 minutes) | 19 | 524,287 |
+| 12,289 s (3.4 hours) | 18 | 262,143 |
+| 28,673 s (8 hours) | 17 | 131,071 |
+| 61,441 s (17 hours) | 16 | 65,535 |
+| 126,977 s (35 hours) | 15 | 32,767 |
+| 258,049 s (3 days) | 14 | 16,383 |
+| 520,193 s (6 days) | 13 | 8,191 |
+| 1,044,481 s (12 days) | 12 | 4,095 |
+
+The limit counts **seconds whatever the `Precision`**. A wider `CountBits`
+makes the base finer and the limits slightly longer (1,048,321 s at 24); a
+`CountBits` of 12 or less keeps 8-byte words for any window longer than a
+second, since its base alone is too coarse.
+
+The width changes nothing `Store`, `Get` and `Stats` return, nor the range of
+epochs accepted. What follows the window is the count: a bucket that outgrows a
+4-byte word spills into a further word like any other, so a key taking more than
+twice that count per bucket uses more memory than 8-byte words would. A cache
+that keeps 8-byte words decodes its words the same way and pays the same small
+cost per operation without the saving.
 
 ### Choosing `Shards`
 
@@ -501,10 +536,13 @@ bounded through four mechanisms:
    than `WindowSize / Precision` buckets no matter how many events per second it
    receives. Repeated events cost an increment rather than memory, and the
    entry's cached total keeps `Store` returning the live count without a scan.
-   A bucket is one 8-byte word holding both the timestamp and the count, so a
-   key that never receives more than one event per bucket costs the same memory
-   as a bare timestamp per event plus the entry's cached total, and every key
-   above that rate pays less.
+   A bucket is one word holding both the timestamp and the count, 4 bytes when
+   the window fits (see [4-byte words](#4-byte-words)) and 8 otherwise, so a key
+   that never receives more than one event per bucket costs at most the memory
+   of a bare timestamp per event, half of it in 4-byte words, plus the entry's
+   cached total, and every key above that rate pays less. The cached total is exact up to 2^31−1 retained events
+   per key; a key retaining more sums its words on every `Store` and `Get`,
+   which stays exact but costs a pass over the key's words.
 2. **Lazy pruning.** Every accepted `Store` prunes the touched key's expired
    prefix before inserting, so a hot key never accumulates dead buckets. Pruning
    never removes the key itself: an entry emptied by pruning is immediately
@@ -536,18 +574,23 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 
 | Buckets per key | Keys | Live | Key string | `entry` | Bucket array | Map |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 100,000 | 123 | 48 | 32 | 8 | 35 |
-| 10 | 100,000 | 243 | 48 | 32 | 128 | 35 |
-| 60 | 100,000 | 627 | 48 | 32 | 512 | 35 |
-| 600 | 100,000 | 6,899 | 48 | 32 | 6,784 | 35 |
-| 10,800 (full window) | 1,000 | 98,437 | 48 | 32 | 98,304 | 53 |
+| 1 | 100,000 | 119 | 48 | 32 | 4 | 35 |
+| 10 | 100,000 | 179 | 48 | 32 | 64 | 35 |
+| 60 | 100,000 | 371 | 48 | 32 | 256 | 35 |
+| 600 | 100,000 | 3,571 | 48 | 32 | 3,456 | 35 |
+| 10,800 (full window) | 1,000 | 57,478 | 48 | 32 | 57,344 | 54 |
 
 - The key string is charged at its allocation size class: 36 bytes take 48, a
-  16-byte key takes 16 (91 bytes per key at one bucket).
-- `entry` is the slice header plus the cached total.
-- The bucket array is charged at its capacity, not its length: append growth and
-  size-class rounding give 10 buckets 16 words, 600 buckets 848 words and a full
-  window 12,288 words, up to 1.6 times the 8 bytes per bucket.
+  16-byte key takes 16 (87 bytes per key at one bucket).
+- `entry` is the slice header plus a 32-bit cached total and the 32-bit base
+  of the key's words: 32 bytes at either word width.
+- The bucket array holds 4-byte words, since a 3-hour window fits them (see
+  [4-byte words](#4-byte-words)), and is charged at its capacity, not its
+  length: append growth and size-class rounding give one bucket one word, which
+  the allocator packs with other small allocations, 10 buckets 16 words, 600
+  buckets 864 words and a full window 14,336 words, up to 1.6 times the 4 bytes
+  per bucket. A configuration that keeps 8-byte words pays 8, 128, 512, 6,784
+  and 98,304 bytes of bucket array on these rows.
 - The map is the remainder: a 24-byte slot (key header and entry pointer) plus a
   control byte, divided by how full the shard's tables are. It moves between about
   35 and 56 bytes per key with the number of keys per shard (measured from 25,000
@@ -556,10 +599,10 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
   re-slices the bucket arrays forward and they regrow, so a key's capacity can
   differ from the table.
 
-At 100,000 keys that is about 690 MB live at 600 buckets per key and 9.8 GB at a
+At 100,000 keys that is about 357 MB live at 600 buckets per key and 5.7 GB at a
 full window. Filling also produces garbage, the arrays and map tables each key
-outgrew: the benchmark reports it as `alloc-B/key`, about two to four times the
-live cost on the larger rows.
+outgrew: the benchmark reports it as `alloc-B/key`, about two to three and a half
+times the live cost on the larger rows.
 
 ### Heap size and the garbage collector
 
