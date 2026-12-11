@@ -543,7 +543,7 @@ func TestStaleCutoffReadsTheEntryFromItsOwnBase(t *testing.T) {
 	const newCutoff = 1_700_000_000
 	e := &entry[uint32]{base: l.baseFor(newCutoff)}
 	for second := range int64(100) {
-		e.insert(l, newCutoff+1+second)
+		e.insert(l, newCutoff+1+second, testWindowBuckets)
 	}
 	before := *e
 

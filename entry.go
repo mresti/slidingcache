@@ -1,6 +1,9 @@
 package slidingcache
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // word packs one Precision bucket of a key: the bucket timestamp in the high
 // bits and the number of events that landed in it in the low bits. How the word
@@ -253,22 +256,25 @@ func newEntry[W word](l bucketLayout, timestamp, cutoff int64) *entry[W] {
 // word's reach.
 func (e *entry[W]) rebase(l bucketLayout, cutoff int64) { e.base = l.baseFor(cutoff) }
 
-// insert records one event at timestamp.
+// insert records one event at timestamp, growing the bucket array against a
+// window of windowBuckets buckets when it is full (see grownCapacity).
 //
-// It is the composition of countOne, inOrder, recordInOrder and
+// It is the composition of countOne, inOrder, recordInOrder, appendGrowing and
 // recordOutOfOrder. The hot path in shard.store calls those directly instead of
 // insert: inOrder and recordInOrder each fit the inliner's budget, so an
 // in-order event is recorded without a call at all, whereas insert combines
 // them with the out-of-order path and no longer fits, which would cost a call
-// on every Store. Only the out-of-order path, which does not fit either, pays
-// one.
-func (e *entry[W]) insert(l bucketLayout, timestamp int64) {
+// on every Store. Only the out-of-order path and an in-order event that finds
+// the array full, which do not fit either, pay one.
+func (e *entry[W]) insert(l bucketLayout, timestamp int64, windowBuckets int) {
 	e.countOne()
 	if e.inOrder(l, timestamp) {
-		e.recordInOrder(l, timestamp)
+		if floor := W(l.floor(timestamp)); !e.recordInOrder(l, floor) {
+			e.appendGrowing(floor, windowBuckets)
+		}
 		return
 	}
-	e.recordOutOfOrder(l, timestamp)
+	e.recordOutOfOrder(l, timestamp, windowBuckets)
 }
 
 // inOrder reports whether timestamp is at least as new as every stored bucket,
@@ -284,24 +290,105 @@ func (e *entry[W]) inOrder(l bucketLayout, timestamp int64) bool {
 	return n == 0 || e.buckets[n-1]-floorBase <= floor|W(l.maxCount)
 }
 
-// recordInOrder counts an event for which inOrder returned true: it increments
-// the newest bucket when the event repeats it, and appends a new bucket
-// otherwise, whether because the timestamp is new or because the newest bucket
-// has no room left. A hot key therefore pays an increment per event rather than
-// a slice growth, and its bucket count tracks elapsed time instead of event
-// volume.
+// recordInOrder counts an event for which inOrder returned true, floor being
+// the floor of its timestamp: it increments the newest bucket when the event
+// repeats it, and appends a new bucket otherwise, whether because the timestamp
+// is new or because the newest bucket has no room left. A hot key therefore
+// pays an increment per event rather than a slice growth, and its bucket count
+// tracks elapsed time instead of event volume.
+//
+// It reports false, and records nothing, when the event needs a new bucket and
+// the array has no room for one; the caller then records it with appendGrowing.
+// Leaving the growth out keeps this method within the inliner's budget, and so
+// does taking the floor instead of the timestamp.
 //
 // The event lies within maxOffset of the newest bucket, as every timestamp a
 // Store records does of every one the entry keeps, so the newest word and the
 // floor of the event compare as stored, base or not.
-func (e *entry[W]) recordInOrder(l bucketLayout, timestamp int64) {
-	floor := W(l.floor(timestamp))
-	if n := len(e.buckets); n > 0 && l.accepts(int64(e.buckets[n-1]), int64(floor)) {
+func (e *entry[W]) recordInOrder(l bucketLayout, floor W) bool {
+	n := len(e.buckets)
+	if n > 0 && l.accepts(int64(e.buckets[n-1]), int64(floor)) {
 		e.buckets[n-1]++
-		return
+		return true
 	}
+	if n == cap(e.buckets) {
+		return false
+	}
+	e.buckets = e.buckets[:n+1]
+	e.buckets[n] = floor | 1
+	return true
+}
+
+// appendGrowing records, in a new bucket, an in-order event that recordInOrder
+// found no room for, floor being the floor of its timestamp.
+//
+// It is kept out of line: inlined, it puts the growth and the copy into
+// shard.store next to the hot path, which cost BenchmarkStoreHotKeyNanos about
+// 1% although that benchmark grows its array less than once per million Stores.
+//
+//go:noinline
+func (e *entry[W]) appendGrowing(floor W, windowBuckets int) {
+	e.grow(windowBuckets)
 	e.buckets = append(e.buckets, floor|1)
 }
+
+// grow moves the buckets of an entry whose array is full into a larger one,
+// sized by grownCapacity and rounded up to the allocator's size class, so that
+// the words the class adds are usable room rather than waste. Both record paths
+// call it in place of letting append grow the array (see grownCapacity).
+func (e *entry[W]) grow(windowBuckets int) {
+	grown := slices.Grow([]W(nil), grownCapacity(len(e.buckets), windowBuckets))
+	e.buckets = append(grown, e.buckets...)
+}
+
+// grownCapacity is the capacity, before rounding up to a size class, that a
+// full entry holding n words grows to, for a window of windowBuckets buckets.
+//
+// It replaces append's growth, which doubles a slice up to 256 elements and
+// adds about a quarter beyond, and then rounds up: an entry keeps the capacity
+// it last grew to, so that growth is what a key that has stopped growing pays
+// for. Under append a key of 600 buckets held 864 words, and one filling a
+// 3-hour window of 10,800 held 14,336.
+//
+//   - Below growthDoublingMax words it doubles, as append does. The size classes
+//     of arrays that small are a few words apart, so a smaller step would save
+//     at most 8 bytes and cost one more reallocation.
+//   - From there it adds a quarter: a 600-bucket key ends up in 768 words. An
+//     eighth would fill that key into 672 words, but allocate 40% more on the
+//     way, and buys nothing once the key slides: prune re-slices a long
+//     survivor run forward, which gives up the room before it, so a sliding
+//     entry regrows from what it retains, and 600 words plus an eighth land in
+//     the 768-word class too.
+//   - It never grows past the window plus an eighth, because a key's buckets
+//     span at most windowBuckets distinct timestamps and only spilled buckets
+//     need more words. A key filling a 10,800-bucket window settles in 12,288
+//     words, the eighth rounded up to the allocator's 8 KiB pages. The eighth is
+//     the room such a key slides into: it reallocates every windowBuckets/8 new
+//     buckets or more, copying what it retains. Compacting into the dropped
+//     prefix instead would need the prefix's length, which the 32-byte entry
+//     has no room for. A key that retains more words than its window has
+//     buckets, because its buckets spill, is bounded by an eighth above what it
+//     retains instead.
+//
+// None of these steps leaves an entry that has just grown past
+// entryReallocMinCap words with more than twice the words it holds, which
+// prune would right-size straight back.
+func grownCapacity(n, windowBuckets int) int {
+	if n < growthDoublingMax {
+		return max(2*n, 1)
+	}
+	bound := max(n, windowBuckets)
+	return min(n+n/growthDivisor, bound+bound/windowSlackDivisor+1)
+}
+
+// The constants of grownCapacity: the length up to which it doubles an array,
+// the fraction it grows one by beyond that (1/growthDivisor), and the room it
+// leaves above the window (1/windowSlackDivisor).
+const (
+	growthDoublingMax  = 8
+	growthDivisor      = 4
+	windowSlackDivisor = 8
+)
 
 // countOne adds one event to total. The record methods leave total to it, so
 // that a Store counts its event in one place and recounts an entry that
@@ -317,8 +404,8 @@ func (e *entry[W]) exact() bool { return e.total < unknownTotal }
 // had landed in it yet, or because every word it already owns is full. Only such
 // a new word pays the shift; repeats of an existing bucket cost an increment, so
 // a hot key that receives jittered timestamps cannot degrade into a memmove per
-// event.
-func (e *entry[W]) recordOutOfOrder(l bucketLayout, timestamp int64) {
+// event. A new word in a full array grows it as the in-order path does.
+func (e *entry[W]) recordOutOfOrder(l bucketLayout, timestamp int64, windowBuckets int) {
 	floor := W(l.floor(timestamp))
 	i := e.bisect(e.relativeFloor(l, timestamp))
 	for ; i < len(e.buckets) && l.sameBucket(int64(e.buckets[i]), int64(floor)); i++ {
@@ -326,6 +413,9 @@ func (e *entry[W]) recordOutOfOrder(l bucketLayout, timestamp int64) {
 			e.buckets[i]++
 			return
 		}
+	}
+	if len(e.buckets) == cap(e.buckets) {
+		e.grow(windowBuckets)
 	}
 	e.buckets = append(e.buckets, 0)
 	copy(e.buckets[i+1:], e.buckets[i:])
@@ -523,11 +613,11 @@ func (e *entry[W]) bisect(floorBase, floor W) int {
 //     they are copied into an exact-fit slice so the large array is collected
 //     instead of being pinned by a re-slice.
 //   - A copy to the front, for a survivor run of at most pruneCopyMaxLen:
-//     shifting those buckets is cheaper than the repeated reallocation that
-//     re-slicing forward brings on an entry of that size.
+//     the entry keeps the array it filled instead of regrowing from its
+//     survivors (see pruneCopyMaxLen).
 //   - A forward re-slice, for a long survivor run: dropping the prefix costs
-//     nothing per call, and the next append that outgrows the remaining capacity
-//     reclaims the array while copying only the survivors.
+//     nothing per call, and the next new bucket that finds the array full moves
+//     the survivors to a new one (see grow), copying only them.
 func (e *entry[W]) prune(l bucketLayout, cutoff int64) {
 	var firstAlive int
 	floorBase, sinceBase := e.expiry(l, cutoff)
@@ -574,18 +664,22 @@ func totalOf(events int) uint32 {
 // pruneCopyMaxLen is the survivor count up to which prune shifts the survivors
 // to the front of the backing array instead of re-slicing forward.
 //
-// The value follows from how append grows a slice: below 256 elements it
-// doubles the capacity, above it grows by roughly a quarter. An entry that
-// re-slices forward gives up its prefix capacity, so its next appends regrow it;
-// a doubled capacity then satisfies the right-sizing rule (capacity > 2x live)
-// on the very next prune, which copies the survivors into an exact-fit slice,
-// and the cycle repeats: a reallocation and copy on nearly every prune. Above
-// 256 the quarter growth never trips the rule and the re-slice stays free,
-// amortizing its reallocation over many appends. Sweeping the threshold over
-// entries of 20 to 3600 buckets confirms it: 256 (a 2KB memmove) is the largest
-// value that never loses, removing up to 5x of churn on a ~200-bucket key, while
-// 1024 makes the memmove dominate. BenchmarkPruneCopyThreshold reproduces the
-// sweep.
+// Shifting costs a memmove of the survivors on every prune that drops a bucket,
+// and keeps the array the entry filled. Re-slicing costs nothing then, but
+// gives up the room before the survivors, so the entry moves to a new array,
+// sized by grownCapacity from what it retains, once it has filled the room at
+// the end.
+//
+// The value dates from append's growth: append doubled a re-sliced array of
+// fewer than 256 elements, which tripped the right-sizing rule (capacity > 2x
+// live) on the next prune, so re-slicing reallocated on nearly every prune.
+// grownCapacity removes that churn, and with one new bucket per Store
+// re-slicing is now faster from about 80 buckets on (BenchmarkPruneCopyThreshold:
+// 28.2 against 31.3 ns/op at 80 buckets, 27.8 against 37.0 at 200). It holds
+// more memory, though: a key sliding with 180 buckets costs 1,011 bytes in
+// BenchmarkMemoryWorkloadSliding re-sliced and 883 shifted, and only the
+// re-sliced one allocates while it slides. The threshold stays at 256 for the
+// memory.
 const pruneCopyMaxLen = 256
 
 func shouldRightSize(capacity, liveLen int) bool {
