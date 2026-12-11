@@ -543,6 +543,56 @@ bounded through four mechanisms:
 Call `Close` to stop the janitor when the cache is no longer needed. `Close` is
 idempotent and safe to call concurrently.
 
+### Cost per key
+
+`BenchmarkMemoryWorkload` measures a cache with `Precision: time.Second`,
+`WindowSize: 3 * time.Hour` and the default 16 shards, filled in order with one
+event per key per bucket and 36-byte keys owned by the cache. The figures are
+live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
+
+| Buckets per key | Keys | Live | Key string | `entry` | Bucket array | Map |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 100,000 | 123 | 48 | 32 | 8 | 35 |
+| 10 | 100,000 | 243 | 48 | 32 | 128 | 35 |
+| 60 | 100,000 | 627 | 48 | 32 | 512 | 35 |
+| 600 | 100,000 | 6,899 | 48 | 32 | 6,784 | 35 |
+| 10,800 (full window) | 1,000 | 98,437 | 48 | 32 | 98,304 | 53 |
+
+- The key string is charged at its allocation size class: 36 bytes take 48, a
+  16-byte key takes 16 (91 bytes per key at one bucket).
+- `entry` is the slice header plus the cached total.
+- The bucket array is charged at its capacity, not its length: append growth and
+  size-class rounding give 10 buckets 16 words, 600 buckets 848 words and a full
+  window 12,288 words, up to 1.6 times the 8 bytes per bucket.
+- The map is the remainder: a 24-byte slot (key header and entry pointer) plus a
+  control byte, divided by how full the shard's tables are. It moves between about
+  35 and 56 bytes per key with the number of keys per shard (measured from 25,000
+  to 1,000,000 keys); 100,000 keys sits at the low end.
+- The cache is never pruned during the fill. Once the window slides, pruning
+  re-slices the bucket arrays forward and they regrow, so a key's capacity can
+  differ from the table.
+
+At 100,000 keys that is about 690 MB live at 600 buckets per key and 9.8 GB at a
+full window. Filling also produces garbage, the arrays and map tables each key
+outgrew: the benchmark reports it as `alloc-B/key`, about two to four times the
+live cost on the larger rows.
+
+### Heap size and the garbage collector
+
+The collector does not hold the heap at its live size. Under the default
+`GOGC=100` it lets the heap grow to about `(1 + GOGC/100)` times the live heap
+before the next cycle, so the process can use about twice the figures above,
+and more while a burst of new keys produces garbage. To bound it, set a memory
+limit, `GOMEMLIMIT` in the environment or `debug.SetMemoryLimit` at startup, with
+headroom above the expected live size plus the rest of the process: as the heap
+nears the limit the collector runs more often instead of letting the heap
+double. The limit is soft: a live heap at or above it makes the collector work
+much harder and the heap can exceed it, so leave the headroom. Lowering `GOGC`
+shrinks the target as well (`GOGC=50` aims at 1.5 times live) at the cost of
+more frequent collections: it trades CPU for RAM. The bucket arrays hold no pointers,
+so the collector does not scan them; its marking work grows with the keys, not
+with the buckets they hold.
+
 ## Approximate counting with `countminsketch`
 
 The cache above keeps a list of buckets per key, so its memory grows with the

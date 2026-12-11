@@ -20,6 +20,7 @@ Results saved per PR so they can be compared with benchstat. The extension is
 | `pr-c-stats-vs-baseline-{serial,parallel}.txt` | PR-C vs baseline v1.2.0 |
 | `pr-fast-path-live-count-{serial,parallel}.txt` | fast-path live count (O(1) cutoff check, scan-free idle `Get`) post |
 | `pr-fast-path-live-count-vs-baseline-{serial,parallel}.txt` | fast-path live count vs baseline v1.3.0 |
+| `exact-ram-f0-memory.txt` | `^BenchmarkMemoryWorkload` -benchtime=1x -count=3: live and allocated bytes per key for the 1s/3h workload, keys owned by the cache; memory metrics only (ns/op suppressed) |
 
 Generate the post results plus the comparison:
 ```
