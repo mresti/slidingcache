@@ -86,45 +86,100 @@ func (c *Cache) totalKeys() int {
 // shardSizes returns the number of keys of each shard, in shard order.
 func (c *Cache) shardSizes() []int {
 	sizes := make([]int, 0, len(c.rejects))
-	for _, s := range c.narrowShards {
-		sizes = append(sizes, s.size())
+	sizes = appendSizes(sizes, c.narrowShards)
+	sizes = appendSizes(sizes, c.wideShards)
+	if f := c.fingerprinted; f != nil {
+		sizes = appendSizes(sizes, f.narrow)
+		sizes = appendSizes(sizes, f.wide)
 	}
-	for _, s := range c.wideShards {
+	return sizes
+}
+
+func appendSizes[W word, K shardKey](sizes []int, shards []*shard[W, K]) []int {
+	for _, s := range shards {
 		sizes = append(sizes, s.size())
 	}
 	return sizes
+}
+
+// keyedShard is what the white-box tests reach a key through, whatever the
+// word width and the mode: the shard that holds the key and the key as that
+// shard's map knows it.
+type keyedShard interface {
+	// store runs the under-lock half of Store.
+	store(c *Cache, timestamp int64) int
+	// retained reports the events and words physically retained for the key,
+	// those in expired buckets included, and whether the key is present.
+	retained() (events, words int, ok bool)
+	// capacity returns the capacity of the key's bucket array.
+	capacity() int
+	// put installs e, an *entry of the shard's word type, as the key's entry.
+	put(e any)
+}
+
+// keyedShardOf routes key the way Store does.
+func (c *Cache) keyedShardOf(key string) keyedShard {
+	switch {
+	case c.narrowShards != nil:
+		return shardWithKey[uint32, string]{c.narrowShards[c.shardIndex(key)], key}
+	case c.wideShards != nil:
+		return shardWithKey[uint64, string]{c.wideShards[c.shardIndex(key)], key}
+	}
+	fp, i := c.fingerprintRoute(key)
+	if c.fingerprinted.narrow != nil {
+		return shardWithKey[uint32, fingerprint]{c.fingerprinted.narrow[i], fp}
+	}
+	return shardWithKey[uint64, fingerprint]{c.fingerprinted.wide[i], fp}
+}
+
+type shardWithKey[W word, K shardKey] struct {
+	shard *shard[W, K]
+	key   K
+}
+
+func (s shardWithKey[W, K]) store(c *Cache, timestamp int64) int {
+	return s.shard.store(s.key, timestamp, &c.highWater, c.windowSize)
+}
+
+func (s shardWithKey[W, K]) retained() (events, words int, ok bool) {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+
+	e, ok := s.shard.keys[s.key]
+	if !ok {
+		return 0, 0, false
+	}
+	return e.retained(s.shard.layout), len(e.buckets), true
+}
+
+func (s shardWithKey[W, K]) capacity() int {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	return cap(s.shard.keys[s.key].buckets)
+}
+
+func (s shardWithKey[W, K]) put(e any) {
+	s.shard.mu.Lock()
+	defer s.shard.mu.Unlock()
+	s.shard.keys[s.key] = e.(*entry[W])
+}
+
+// describe names the layout and the key mode of c, for failure messages.
+func (c *Cache) describe() string {
+	return fmt.Sprintf("layout %+v, fingerprinted %t", c.layout, c.fingerprinted != nil)
 }
 
 // storeInShard runs the under-lock half of Store directly, skipping the
 // pre-lock checks, which is how a test reproduces a high-water mark that moved
 // between the two.
 func (c *Cache) storeInShard(key string, timestamp int64) int {
-	i := c.shardIndex(key)
-	if c.narrowShards != nil {
-		return c.narrowShards[i].store(key, timestamp, &c.highWater, c.windowSize)
-	}
-	return c.wideShards[i].store(key, timestamp, &c.highWater, c.windowSize)
+	return c.keyedShardOf(key).store(c, timestamp)
 }
 
 // retainedOf reports the events and words physically retained for key, those
 // in expired buckets included, and whether the key is present at all.
 func (c *Cache) retainedOf(key string) (events, words int, ok bool) {
-	i := c.shardIndex(key)
-	if c.narrowShards != nil {
-		return retainedIn(c.narrowShards[i], key)
-	}
-	return retainedIn(c.wideShards[i], key)
-}
-
-func retainedIn[W word](s *shard[W], key string) (events, words int, ok bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	e, ok := s.keys[key]
-	if !ok {
-		return 0, 0, false
-	}
-	return e.retained(s.layout), len(e.buckets), true
+	return c.keyedShardOf(key).retained()
 }
 
 func TestStoreOnNewKeyReturnsOneAndIncrements(t *testing.T) {
@@ -602,11 +657,15 @@ func TestConfigValidation(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := New(tc.cfg); err == nil {
-				t.Fatalf("New(%+v) = nil error, want error", tc.cfg)
-			}
-		})
+		for _, fingerprintKeys := range []bool{false, true} {
+			cfg := tc.cfg
+			cfg.FingerprintKeys = fingerprintKeys
+			t.Run(fmt.Sprintf("%s/fingerprint=%t", tc.name, fingerprintKeys), func(t *testing.T) {
+				if _, err := New(cfg); err == nil {
+					t.Fatalf("New(%+v) = nil error, want error", cfg)
+				}
+			})
+		}
 	}
 }
 
@@ -1115,8 +1174,9 @@ func foldCountBits(b byte) int {
 
 // requireModelAgreement replays ops against caches of the given CountBits and
 // the reference model: at the word width New picks for it, forced onto 8-byte
-// words, and forced onto 4-byte words with a 4-bit count, asserting that every
-// return value agrees and that the live counts left behind at the end do too.
+// words, and forced onto 4-byte words with a 4-bit count, each keyed by the key
+// and by its fingerprint, asserting that every return value agrees and that the
+// live counts left behind at the end do too.
 //
 // The base is folded into the representable bucket range, so the offsets
 // fuzzOperand adds stay well inside int64 and cannot overflow the reference
@@ -1146,7 +1206,10 @@ func requireModelAgreement(t *testing.T, countBits int, base int64, ops []byte) 
 	}
 
 	for _, forced := range []bucketLayout{layout, newWideLayout(countBits), newNarrowLayout(countBits, fuzzNarrowCountBits)} {
-		requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
+		for _, fingerprintKeys := range []bool{false, true} {
+			cfg.FingerprintKeys = fingerprintKeys
+			requireModelAgreementWithLayout(t, newTestCacheWithLayout(t, cfg, forced), forced, base, ops)
+		}
 	}
 }
 
@@ -1166,13 +1229,13 @@ func requireModelAgreementWithLayout(t *testing.T, c *Cache, layout bucketLayout
 		if op&fuzzReadBit == 0 {
 			want := model.store(epoch, key)
 			if got := c.Store(epoch, key); got != want {
-				t.Fatalf("layout %+v: Store(%d, %s) = %d, want %d", layout, epoch, key, got, want)
+				t.Fatalf("%s: Store(%d, %s) = %d, want %d", c.describe(), epoch, key, got, want)
 			}
 			continue
 		}
 		want := model.get(epoch, key)
 		if got := c.Get(epoch, key); got != want {
-			t.Fatalf("layout %+v: Get(%d, %s) = %d, want %d", layout, epoch, key, got, want)
+			t.Fatalf("%s: Get(%d, %s) = %d, want %d", c.describe(), epoch, key, got, want)
 		}
 	}
 
@@ -1183,7 +1246,7 @@ func requireModelAgreementWithLayout(t *testing.T, c *Cache, layout bucketLayout
 		key := fmt.Sprintf("key-%d", k)
 		want := model.get(model.highWater, key)
 		if got := c.Get(model.highWater, key); got != want {
-			t.Fatalf("layout %+v: final Get(%d, %s) = %d, want %d", layout, model.highWater, key, got, want)
+			t.Fatalf("%s: final Get(%d, %s) = %d, want %d", c.describe(), model.highWater, key, got, want)
 		}
 	}
 }
@@ -2219,16 +2282,16 @@ func TestStatsKeysTracksLiveKeysAndDropsAfterSweep(t *testing.T) {
 // objects, so a shard's base address may sit anywhere on a line and only the
 // separation can be guaranteed.
 func TestShardRejectsCannotShareACacheLineWithTheLock(t *testing.T) {
-	if got := unsafe.Offsetof(shard[uint32]{}.rejects); got != 0 {
+	if got := unsafe.Offsetof(shard[uint32, string]{}.rejects); got != 0 {
 		t.Fatalf("rejects sits at offset %d, want 0 so the pad separates it from every later field", got)
 	}
 	if got := unsafe.Sizeof(shardRejects{}); got%cacheLineSize != 0 {
 		t.Fatalf("shardRejects is %d bytes, want a whole multiple of the %d-byte cache line", got, cacheLineSize)
 	}
 	for name, offset := range map[string]uintptr{
-		"mu":       unsafe.Offsetof(shard[uint32]{}.mu),
-		"keys":     unsafe.Offsetof(shard[uint32]{}.keys),
-		"counters": unsafe.Offsetof(shard[uint32]{}.counters),
+		"mu":       unsafe.Offsetof(shard[uint32, string]{}.mu),
+		"keys":     unsafe.Offsetof(shard[uint32, string]{}.keys),
+		"counters": unsafe.Offsetof(shard[uint32, string]{}.counters),
 	} {
 		if offset < cacheLineSize {
 			t.Fatalf(
@@ -2265,10 +2328,11 @@ func TestCacheKeepsReadOnlyFieldsOffTheHighWaterLine(t *testing.T) {
 		}
 	}
 	for name, offset := range map[string]uintptr{
-		"narrowShards": unsafe.Offsetof(c.narrowShards),
-		"shardMask":    unsafe.Offsetof(c.shardMask),
-		"highWater":    unsafe.Offsetof(c.highWater),
-		"hash":         unsafe.Offsetof(c.hash),
+		"narrowShards":  unsafe.Offsetof(c.narrowShards),
+		"shardMask":     unsafe.Offsetof(c.shardMask),
+		"highWater":     unsafe.Offsetof(c.highWater),
+		"hash":          unsafe.Offsetof(c.hash),
+		"fingerprinted": unsafe.Offsetof(c.fingerprinted),
 	} {
 		if offset < cacheHalfSize {
 			t.Fatalf("%s sits at offset %d, among the read-only first %d bytes", name, offset, cacheHalfSize)

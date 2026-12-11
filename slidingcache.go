@@ -80,6 +80,16 @@
 // Cache that has never seen a Store starts with its high-water mark below every
 // usable epoch, so the first event is always accepted regardless of its sign.
 //
+// # Key fingerprints
+//
+// By default the cache keeps every key string it is given. With
+// Config.FingerprintKeys it keeps a 128-bit fingerprint of each key instead,
+// two hash/maphash passes under seeds drawn for each Cache, and the strings are
+// left to the caller. Results are those of the default mode unless two keys
+// held at the same time share a fingerprint, which some two of n keys do with
+// probability about n²/2^129; such keys may be counted as one, so a count can
+// come out too high but never too low. See Config.FingerprintKeys.
+//
 // # Naming
 //
 // A more idiomatic Go naming would be an interface named SlidingWindowCounter
@@ -268,6 +278,28 @@ type Config struct {
 	// a key taking more than twice that count per bucket uses more memory than
 	// 8-byte words would.
 	CountBits int
+	// FingerprintKeys makes the cache keep a 128-bit fingerprint of each key
+	// instead of the key string, so it no longer retains the strings passed to
+	// Store: a 36-byte key saves 48 bytes of heap, a 16-byte key 16, and the
+	// shard maps hold no pointer in their keys. The fingerprint is two
+	// hash/maphash passes over the key, under two seeds drawn for each Cache.
+	//
+	// Every result is the one the default mode returns except when two keys held
+	// at the same time share a fingerprint. Such keys may count as one: Store and
+	// Get return the events of both for either, a Get of a key never stored can
+	// return the events of a key it collides with, and Stats.Keys counts them
+	// once. An event count can therefore come out too high, never too low.
+	// Treating the two halves as independent 64-bit hashes, some two of n keys
+	// held at once share a fingerprint with probability about n²/2^129: 1.5e-21
+	// for a billion keys. maphash is not a cryptographic hash, so the bound
+	// holds for keys chosen without knowledge of the seeds, which never leave
+	// the process.
+	//
+	// Each Store and Get pays for the two maphash passes, which also pick the
+	// shard unless WithHashFunc installed a hash, in place of the default FNV-1a
+	// pass: the mode is slower than the default for short keys and faster for
+	// long ones. The rejection paths do not fingerprint the key.
+	FingerprintKeys bool
 }
 
 func (c Config) validate() error {
@@ -447,21 +479,25 @@ type Cache struct {
 	_          [8]byte
 
 	// narrowShards and wideShards are the shards of a Cache whose buckets are
-	// 4-byte and 8-byte words respectively. New sets exactly one of them, as the
-	// layout decides, so an operation takes the same branch every time and every
+	// 4-byte and 8-byte words respectively, keyed by the key string. New sets
+	// exactly one of them, as the layout decides, or neither when keys are
+	// fingerprinted, so an operation takes the same branch every time and every
 	// entry below it is compiled for its width.
-	narrowShards []*shard[uint32]
+	narrowShards []*shard[uint32, string]
 	shardMask    uint64
 
 	highWater atomic.Int64
 
 	hash HashFunc
 
-	wideShards []*shard[uint64]
+	wideShards []*shard[uint64, string]
+	// fingerprinted holds the shards of a Cache built with
+	// Config.FingerprintKeys, and is nil otherwise.
+	fingerprinted *fingerprintedShards
 
 	closeOnce sync.Once
 	janitor   sync.WaitGroup
-	_         [24]byte
+	_         [16]byte
 }
 
 // cacheHalfSize is the offset at which Cache splits its read-only fields from
@@ -521,20 +557,36 @@ func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 		sweepEvery: cfg.sweepInterval(),
 		done:       make(chan struct{}),
 	}
-	windowBuckets := int((c.windowSize + c.precision - 1) / c.precision)
-	if layout.fitsNarrowWords() {
-		c.narrowShards = newShards[uint32](shardCount, layout, windowBuckets)
-		c.rejects = rejectsOf(c.narrowShards)
-	} else {
-		c.wideShards = newShards[uint64](shardCount, layout, windowBuckets)
-		c.rejects = rejectsOf(c.wideShards)
-	}
+	c.buildShards(cfg.FingerprintKeys, shardCount, layout)
 	c.highWater.Store(noObservedHighWater(c.windowSize))
 	if err := applyOptions(c, opts); err != nil {
 		return nil, err
 	}
 	c.startJanitor()
 	return c, nil
+}
+
+// buildShards sets the one shard slice the mode and the layout call for, and
+// the rejection counters' index over it.
+func (c *Cache) buildShards(fingerprintKeys bool, shardCount int, layout bucketLayout) {
+	windowBuckets := int((c.windowSize + c.precision - 1) / c.precision)
+	narrow := layout.fitsNarrowWords()
+	switch {
+	case fingerprintKeys && narrow:
+		shards := newShards[uint32, fingerprint](shardCount, layout, windowBuckets)
+		c.fingerprinted = &fingerprintedShards{fingerprint: newKeyFingerprinter(), narrow: shards}
+		c.rejects = rejectsOf(shards)
+	case fingerprintKeys:
+		shards := newShards[uint64, fingerprint](shardCount, layout, windowBuckets)
+		c.fingerprinted = &fingerprintedShards{fingerprint: newKeyFingerprinter(), wide: shards}
+		c.rejects = rejectsOf(shards)
+	case narrow:
+		c.narrowShards = newShards[uint32, string](shardCount, layout, windowBuckets)
+		c.rejects = rejectsOf(c.narrowShards)
+	default:
+		c.wideShards = newShards[uint64, string](shardCount, layout, windowBuckets)
+		c.rejects = rejectsOf(c.wideShards)
+	}
 }
 
 func applyOptions(c *Cache, opts []Option) error {
@@ -603,11 +655,13 @@ func (c *Cache) Store(epoch int64, keyInHash string) int {
 	}
 	// The pre-lock check above is only a fast reject; the shard re-derives the
 	// cutoff under its lock, where it cannot be stale.
-	i := c.shardIndex(keyInHash)
 	if c.narrowShards != nil {
-		return c.narrowShards[i].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+		return c.narrowShards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
 	}
-	return c.wideShards[i].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	if c.wideShards != nil {
+		return c.wideShards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	}
+	return c.storeFingerprinted(keyInHash, timestamp)
 }
 
 // Get returns the live count for keyInHash within the sliding window covering
@@ -632,11 +686,13 @@ func (c *Cache) Get(epoch int64, keyInHash string) int {
 		c.rejectsFor(keyInHash).getLate.Add(1)
 		return LateEvent
 	}
-	i := c.shardIndex(keyInHash)
 	if c.narrowShards != nil {
-		return c.narrowShards[i].count(keyInHash, cutoff)
+		return c.narrowShards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
 	}
-	return c.wideShards[i].count(keyInHash, cutoff)
+	if c.wideShards != nil {
+		return c.wideShards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
+	}
+	return c.countFingerprinted(keyInHash, cutoff)
 }
 
 // HighWater reports the high-water mark, in seconds of bucket timestamp, and
@@ -722,6 +778,9 @@ func (c *Cache) Stats() Stats {
 	}
 	for _, s := range c.wideShards {
 		s.addTo(&stats)
+	}
+	if c.fingerprinted != nil {
+		c.fingerprinted.addTo(&stats)
 	}
 	return stats
 }
@@ -828,7 +887,10 @@ func (c *Cache) shardIndex(key string) uint64 {
 	return c.hash(key) & c.shardMask
 }
 
-// rejectsFor returns the rejection counters of the shard that owns key.
+// rejectsFor returns the rejection counters of the shard that owns key. In
+// fingerprint mode, without a custom hash, that is the shard FNV-1a picks rather
+// than the one holding the key's fingerprint: Stats only ever sums the
+// counters, and the rejection paths stay as cheap as in the default mode.
 func (c *Cache) rejectsFor(key string) *shardRejects {
 	return c.rejects[c.shardIndex(key)]
 }
@@ -859,5 +921,8 @@ func (c *Cache) sweep() {
 	}
 	for _, s := range c.wideShards {
 		s.sweep(cutoff)
+	}
+	if c.fingerprinted != nil {
+		c.fingerprinted.sweep(cutoff)
 	}
 }

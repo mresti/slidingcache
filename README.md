@@ -419,6 +419,7 @@ without any change to the export above.
 | `MaxFutureSkew` | `time.Duration` | no       | `0` (disabled)     | Furthest a bucket timestamp may lie ahead of `Clock()` before `Store` and `Get` reject it with `-2`. Must be `>= 0` and a whole multiple of `time.Second`. See [Future events and the `-2` sentinel](#future-events-and-the--2-sentinel). |
 | `Clock`         | `func() int64`  | no       | Unix wall clock    | Current epoch in `EpochUnit`. Consulted only when `MaxFutureSkew > 0`, and only by an event that would advance the high-water mark. `nil` means `time.Now().UnixNano()`/`UnixMilli()`/`Unix()` per `EpochUnit`; setting it without `MaxFutureSkew` is an error. |
 | `CountBits`     | `int`           | no       | `20`               | Width of the per-bucket event count inside an 8-byte bucket word; the other `63−CountBits` bits hold the bucket timestamp in seconds. It also decides which windows get 4-byte words. Must be `0` (the default) or between `8` and `24`. See [`CountBits` and the epoch range](#countbits-and-the-epoch-range). |
+| `FingerprintKeys` | `bool`        | no       | `false`            | Keep a 128-bit fingerprint of each key instead of the key string: 48 bytes less per 36-byte key, but keys sharing a fingerprint may count as one (odds about `n²/2^129` for `n` keys). See [Key fingerprints](#key-fingerprints). |
 
 `Precision` and `WindowSize` must be positive, whole-second durations: sub-second
 values (e.g. `500ms`) or non-whole-second values (e.g. `1500ms`) are rejected
@@ -541,6 +542,55 @@ changing the key-to-shard mapping after events are stored would misroute later
 `Store`/`Get` calls to the wrong shard. Passing a `nil` function makes `New`
 return an error. Omitting the option keeps the default FNV-1a.
 
+### Key fingerprints
+
+By default the cache keeps every key string passed to `Store`, which for short
+keys is a large share of its memory: a 36-byte key takes 48 bytes of heap, more
+than the `entry` of a key with one bucket. With `FingerprintKeys: true` the shard
+maps are keyed by a 128-bit fingerprint of the key instead, two `hash/maphash`
+passes under seeds drawn for each `Cache`, and the cache retains no key string.
+The fingerprint takes the 16 bytes of map slot the string header took, so a key
+costs its string's allocation less (48 bytes at 36 bytes, 16 at 16 bytes; see
+[Cost per key](#cost-per-key)), and the maps' keys hold no pointer.
+
+Every result is the one the default mode returns, except when two keys held at
+the same time share a fingerprint. Such keys may be counted as one: `Store` and
+`Get` of either return the events of both, a `Get` of a key never stored can
+return the events of a key it collides with, and `Stats().Keys` counts them once.
+A count can come out too high, never too low. Treating the two 64-bit halves as
+independent hashes, some two of `n` keys held at once share a fingerprint with
+probability about `n²/2^129`:
+
+| Keys held at once | Probability of any collision |
+|---:|---:|
+| 100,000 | 1.5e-29 |
+| 100,000,000 | 1.5e-23 |
+| 1,000,000,000 | 1.5e-21 |
+
+`maphash` is not a cryptographic hash, so the bound holds for keys chosen
+without knowledge of the seeds; the seeds never leave the process. A collision
+only matters between keys retained at the same time: the sweep deletes a key
+once all its events have expired.
+
+Each `Store` and `Get` pays for the two `maphash` passes, which also pick the
+shard, in place of FNV-1a (a hash installed with `WithHashFunc` still picks the
+shard). Rejected events never fingerprint the key.
+
+Measured on an Apple M2 (Go 1.27, ns per call, one goroutine;
+`BenchmarkStoreFingerprint`, `BenchmarkGetFingerprint`):
+
+| Benchmark | Default | `FingerprintKeys` |
+|---|---:|---:|
+| `Store`, 100,000 keys of 9 bytes | 33.8 | 40.6 |
+| `Store`, 100,000 keys of 36 bytes | 61.7 | 41.4 |
+| `Get` hit, 100,000 keys of 9 bytes | 27.8 | 37.3 |
+| `Store`, one 3-byte hot key | 17.6 | 26.0 |
+
+Use it when keys are long or numerous enough for their strings to matter and a
+vanishing chance of over-counting is acceptable; keep the default when every
+count must be exact by construction, or when keys are a few bytes long and the
+memory saved does not pay for the hashing.
+
 ## Memory management
 
 Go maps and slices never shrink their backing storage on their own, so a naive
@@ -601,7 +651,10 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 | 10,800 (full window) | 1,000 | 49,286 | 48 | 32 | 49,152 | 54 |
 
 - The key string is charged at its allocation size class: 36 bytes take 48, a
-  16-byte key takes 16 (87 bytes per key at one bucket).
+  16-byte key takes 16 (87 bytes per key at one bucket). With
+  [`FingerprintKeys`](#key-fingerprints) the cache retains no key string, and
+  the rows above drop by its 48 bytes: 71 bytes per key at one bucket, 115 at
+  10, 49,238 at a full window, whatever the key length.
 - `entry` is the slice header plus a 32-bit cached total and the 32-bit base
   of the key's words: 32 bytes at either word width.
 - The bucket array holds 4-byte words, since a 3-hour window fits them (see

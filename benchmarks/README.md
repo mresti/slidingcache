@@ -23,6 +23,7 @@ Results saved per PR so they can be compared with benchstat. The extension is
 | `exact-ram-f0-memory.txt` | `^BenchmarkMemoryWorkload` -benchtime=1x -count=3: live and allocated bytes per key for the 1s/3h workload, keys owned by the cache; memory metrics only (ns/op suppressed) |
 | `exact-ram-f1-memory.txt` | same benchmark as `exact-ram-f0-memory.txt`, after F1 (4-byte bucket words) |
 | `exact-ram-f2-memory.txt` | `^BenchmarkMemoryWorkload` (fill + sliding) after F2 (window-bounded growth) |
+| `exact-ram-f3-memory.txt` | `^BenchmarkMemoryWorkload$` after F3, incl. `/fingerprint` rows (`FingerprintKeys: true`) |
 
 Generate the post results plus the comparison:
 ```

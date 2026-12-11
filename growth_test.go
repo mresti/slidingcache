@@ -28,17 +28,7 @@ func newGrowthTestCache(t *testing.T) *Cache {
 // until prune re-slices the array forward, which hides the dropped prefix from
 // it.
 func (c *Cache) capacityOf(key string) int {
-	i := c.shardIndex(key)
-	if c.narrowShards != nil {
-		return capacityIn(c.narrowShards[i], key)
-	}
-	return capacityIn(c.wideShards[i], key)
-}
-
-func capacityIn[W word](s *shard[W], key string) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return cap(s.keys[key].buckets)
+	return c.keyedShardOf(key).capacity()
 }
 
 // storeSecondly stores one event for every key at every second in [from, to),
