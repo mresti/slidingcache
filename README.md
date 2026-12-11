@@ -571,12 +571,16 @@ bounded through four mechanisms:
    costs a search and no scan.
 3. **Background sweep.** A janitor goroutine (a `time.Ticker`) periodically scans
    all shards, prunes expired buckets, and deletes keys left without events.
-4. **Right-sizing and map compaction.** When a key's bucket slice has a backing
-   array much larger than its live contents, the survivors are copied into a
-   right-sized slice so the large array can be collected instead of being pinned
-   by a re-slice. During a sweep, if a shard's live key count has fallen well
-   below its observed peak, the shard's map is rebuilt into a fresh, right-sized
-   map to release hash-bucket memory to the garbage collector.
+4. **Bounded growth, right-sizing and map compaction.** A key's bucket array
+   doubles while it holds fewer than 8 words and grows by a quarter beyond, and
+   never past the window plus an eighth, so a key of 8 words or more that stops
+   growing holds at most a quarter more words than it uses, plus the
+   allocator's rounding up to a size class. When a key's bucket slice has a backing array much larger than
+   its live contents, the survivors are copied into a right-sized slice so the
+   large array can be collected instead of being pinned by a re-slice. During a
+   sweep, if a shard's live key count has fallen well below its observed peak,
+   the shard's map is rebuilt into a fresh, right-sized map to release
+   hash-bucket memory to the garbage collector.
 
 Call `Close` to stop the janitor when the cache is no longer needed. `Close` is
 idempotent and safe to call concurrently.
@@ -591,10 +595,10 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 | Buckets per key | Keys | Live | Key string | `entry` | Bucket array | Map |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 100,000 | 119 | 48 | 32 | 4 | 35 |
-| 10 | 100,000 | 179 | 48 | 32 | 64 | 35 |
-| 60 | 100,000 | 371 | 48 | 32 | 256 | 35 |
-| 600 | 100,000 | 3,571 | 48 | 32 | 3,456 | 35 |
-| 10,800 (full window) | 1,000 | 57,478 | 48 | 32 | 57,344 | 54 |
+| 10 | 100,000 | 163 | 48 | 32 | 48 | 35 |
+| 60 | 100,000 | 355 | 48 | 32 | 240 | 35 |
+| 600 | 100,000 | 3,187 | 48 | 32 | 3,072 | 35 |
+| 10,800 (full window) | 1,000 | 49,286 | 48 | 32 | 49,152 | 54 |
 
 - The key string is charged at its allocation size class: 36 bytes take 48, a
   16-byte key takes 16 (87 bytes per key at one bucket).
@@ -602,23 +606,51 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
   of the key's words: 32 bytes at either word width.
 - The bucket array holds 4-byte words, since a 3-hour window fits them (see
   [4-byte words](#4-byte-words)), and is charged at its capacity, not its
-  length: append growth and size-class rounding give one bucket one word, which
-  the allocator packs with other small allocations, 10 buckets 16 words, 600
-  buckets 864 words and a full window 14,336 words, up to 1.6 times the 4 bytes
-  per bucket. A configuration that keeps 8-byte words pays 8, 128, 512, 6,784
-  and 98,304 bytes of bucket array on these rows.
+  length: growth and size-class rounding give one bucket one word, which the
+  allocator packs with other small allocations, 10 buckets 12 words, 60 buckets
+  60 words, 600 buckets 768 words and a full window 12,288 words, at most 1.28
+  times the 4 bytes per bucket on these rows. A configuration that keeps 8-byte
+  words pays 8, 80, 576, 5,376 and 98,304 bytes of bucket array on these rows.
 - The map is the remainder: a 24-byte slot (key header and entry pointer) plus a
   control byte, divided by how full the shard's tables are. It moves between about
   35 and 56 bytes per key with the number of keys per shard (measured from 25,000
   to 1,000,000 keys); 100,000 keys sits at the low end.
-- The cache is never pruned during the fill. Once the window slides, pruning
-  re-slices the bucket arrays forward and they regrow, so a key's capacity can
-  differ from the table.
+- The cache is never pruned during the fill; the next table covers a cache
+  whose window slides.
 
-At 100,000 keys that is about 357 MB live at 600 buckets per key and 5.7 GB at a
+At 100,000 keys that is about 319 MB live at 600 buckets per key and 4.9 GB at a
 full window. Filling also produces garbage, the arrays and map tables each key
-outgrew: the benchmark reports it as `alloc-B/key`, about two to three and a half
-times the live cost on the larger rows.
+outgrew: the benchmark reports it as `alloc-B/key`, about three to four times the
+live cost on the larger rows.
+
+`BenchmarkMemoryWorkloadSliding` runs the same configuration for two windows:
+each key receives one event every period, keys spread evenly over the period,
+for one window to fill and one more in which every `Store` prunes the bucket
+that has just expired. Live heap per key at the end, and what the second window
+allocated per key:
+
+| Live buckets per key | Period | Keys | Live | Bucket array | Allocated while sliding |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 18 min | 100,000 | 163 | 48 | 0 |
+| 60 | 3 min | 100,000 | 355 | 240 | 0 |
+| 600 | 18 s | 20,000 | 3,196 | 3,072 | 9,216 |
+| 10,800 (full window) | 1 s | 1,000 | 49,286 | 49,152 | 344,064 |
+
+- Up to 256 buckets, pruning shifts the survivors to the front of the array, so
+  a sliding key keeps the array it filled and allocates nothing.
+- Beyond 256, pruning re-slices the array forward, which gives up the room before
+  the survivors, and the key moves to a new array once it has filled the room at
+  the end. The new array holds what the key retains plus a quarter, at most the
+  window plus an eighth, rounded up to a size class: 768 words at 600 buckets,
+  12,288 at a full window. Those moves are the allocation in the last column: a
+  600-bucket key reallocates its 3 KB array every 168 buckets, a full-window key
+  its 48 KB array every 1,488 buckets.
+- A key whose rate drops gives back the array it no longer needs: pruning
+  right-sizes it once the array's capacity exceeds twice its buckets, and a key
+  whose remaining room is smaller than its buckets moves to a smaller array
+  when it fills that room. Keys thinning from a full window to one event every
+  10, 14 or 400 seconds gave back three quarters of their arrays within two
+  windows.
 
 ### Heap size and the garbage collector
 

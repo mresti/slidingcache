@@ -521,11 +521,12 @@ func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 		sweepEvery: cfg.sweepInterval(),
 		done:       make(chan struct{}),
 	}
+	windowBuckets := int((c.windowSize + c.precision - 1) / c.precision)
 	if layout.fitsNarrowWords() {
-		c.narrowShards = newShards[uint32](shardCount, layout)
+		c.narrowShards = newShards[uint32](shardCount, layout, windowBuckets)
 		c.rejects = rejectsOf(c.narrowShards)
 	} else {
-		c.wideShards = newShards[uint64](shardCount, layout)
+		c.wideShards = newShards[uint64](shardCount, layout, windowBuckets)
 		c.rejects = rejectsOf(c.wideShards)
 	}
 	c.highWater.Store(noObservedHighWater(c.windowSize))

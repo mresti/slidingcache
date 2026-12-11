@@ -22,6 +22,7 @@ Results saved per PR so they can be compared with benchstat. The extension is
 | `pr-fast-path-live-count-vs-baseline-{serial,parallel}.txt` | fast-path live count vs baseline v1.3.0 |
 | `exact-ram-f0-memory.txt` | `^BenchmarkMemoryWorkload` -benchtime=1x -count=3: live and allocated bytes per key for the 1s/3h workload, keys owned by the cache; memory metrics only (ns/op suppressed) |
 | `exact-ram-f1-memory.txt` | same benchmark as `exact-ram-f0-memory.txt`, after F1 (4-byte bucket words) |
+| `exact-ram-f2-memory.txt` | `^BenchmarkMemoryWorkload` (fill + sliding) after F2 (window-bounded growth) |
 
 Generate the post results plus the comparison:
 ```

@@ -26,6 +26,10 @@ type shard[W word] struct {
 	// reads it from the shard it has already loaded. It is read-only, so it comes
 	// last, after every field an operation writes.
 	layout bucketLayout
+	// windowBuckets is the most distinct buckets a key can retain,
+	// WindowSize/Precision rounded up, which bounds how far an entry's array
+	// grows (see grownCapacity). Read-only, and read only when an array is full.
+	windowBuckets int
 }
 
 // shardRejects counts the rejections decided before the shard lock is taken, so
@@ -59,10 +63,10 @@ type shardCounters struct {
 // a path that is never hot.
 const cacheLineSize = 64
 
-func newShards[W word](count int, layout bucketLayout) []*shard[W] {
+func newShards[W word](count int, layout bucketLayout, windowBuckets int) []*shard[W] {
 	shards := make([]*shard[W], count)
 	for i := range shards {
-		shards[i] = &shard[W]{layout: layout, keys: make(map[string]*entry[W])}
+		shards[i] = &shard[W]{layout: layout, windowBuckets: windowBuckets, keys: make(map[string]*entry[W])}
 	}
 	return shards
 }
@@ -111,9 +115,11 @@ func (s *shard[W]) store(key string, timestamp int64, highWater *atomic.Int64, w
 	// Spelled out instead of e.insert so that the in-order path inlines here;
 	// see entry.insert for why the combined function does not.
 	if e.inOrder(s.layout, timestamp) {
-		e.recordInOrder(s.layout, timestamp)
+		if floor := W(s.layout.floor(timestamp)); !e.recordInOrder(s.layout, floor) {
+			e.appendGrowing(floor, s.windowBuckets)
+		}
 	} else {
-		e.recordOutOfOrder(s.layout, timestamp)
+		e.recordOutOfOrder(s.layout, timestamp, s.windowBuckets)
 	}
 	return e.retained(s.layout)
 }
