@@ -16,85 +16,83 @@ import (
 // Where 4-byte words fit, compact words replace them, in the smallest block the
 // window fills at most 16 times, up to the window whose block would leave
 // digits of fewer than 4 bits or whose base is too coarse for a block id to
-// reach; a fingerprinting cache keeps the 4-byte words. The limits count
-// seconds whatever the Precision.
+// reach. A fingerprinting cache gets the same layout on every case. The limits
+// count seconds whatever the Precision.
 func TestNewPicksWordWidthFromTheWindow(t *testing.T) {
 	const noBlock = -1
 	cases := []struct {
 		countBits     int
 		precision     time.Duration
 		windowSeconds int64
-		fingerprint   bool
 		wantBlock     int  // the compact block shift, or noBlock.
 		wantCountBits uint // without a block: 0 for 8-byte words.
 	}{
-		{0, time.Second, 1, false, 0, 0},
-		{0, time.Second, 16, false, 0, 0},
-		{0, time.Second, 17, false, 1, 0},
-		{0, time.Second, 8_703, false, 9, 0},
-		{0, time.Second, 8_704, false, 10, 0},
-		{0, time.Second, 10_800, false, 10, 0}, // 3 hours.
-		{0, time.Second, 69_631, false, 12, 0},
-		{0, time.Second, 69_632, false, noBlock, 15},
-		{0, time.Second, 126_977, false, noBlock, 15},
-		{0, time.Second, 126_978, false, noBlock, 14},
-		{0, time.Second, 1_044_481, false, noBlock, 12},
-		{0, time.Second, 1_044_482, false, noBlock, 0},
-		{0, time.Second, 1, true, noBlock, 20},
-		{0, time.Second, 10_800, true, noBlock, 18},
-		{0, time.Minute, 3_600, false, 8, 0},
-		{0, time.Minute, 86_400, false, noBlock, 15}, // a day at one-minute buckets.
-		{0, time.Minute, 1_044_480, false, noBlock, 12},
-		{0, time.Minute, 1_044_540, false, noBlock, 0},
-		{8, time.Second, 1, false, noBlock, 0},
-		{8, time.Second, 10_800, false, noBlock, 0}, // a block id would reach, but 4-byte words do not fit.
-		{11, time.Second, 1, false, noBlock, 0},
-		{12, time.Second, 1, false, noBlock, 12},
-		{12, time.Second, 2, false, noBlock, 0},
-		{12, time.Second, 544, false, noBlock, 0},
-		{13, time.Second, 271, false, noBlock, 12},
-		{13, time.Second, 272, false, 5, 0},
-		{13, time.Second, 524_289, false, noBlock, 12},
-		{13, time.Second, 524_290, false, noBlock, 0},
-		{16, time.Second, 196_609, false, noBlock, 14},
-		{16, time.Second, 196_610, false, noBlock, 13},
-		{24, time.Second, 257, false, 4, 0},
-		{24, time.Second, 257, true, noBlock, 23},
-		{24, time.Second, 130_817, false, noBlock, 15},
-		{24, time.Second, 130_818, false, noBlock, 14},
-		{24, time.Second, 1_048_321, false, noBlock, 12},
-		{24, time.Second, 1_048_322, false, noBlock, 0},
+		{0, time.Second, 1, 0, 0},
+		{0, time.Second, 16, 0, 0},
+		{0, time.Second, 17, 1, 0},
+		{0, time.Second, 8_703, 9, 0},
+		{0, time.Second, 8_704, 10, 0},
+		{0, time.Second, 10_800, 10, 0}, // 3 hours.
+		{0, time.Second, 69_631, 12, 0},
+		{0, time.Second, 69_632, noBlock, 15},
+		{0, time.Second, 126_977, noBlock, 15},
+		{0, time.Second, 126_978, noBlock, 14},
+		{0, time.Second, 1_044_481, noBlock, 12},
+		{0, time.Second, 1_044_482, noBlock, 0},
+		{0, time.Minute, 3_600, 8, 0},
+		{0, time.Minute, 86_400, noBlock, 15}, // a day at one-minute buckets.
+		{0, time.Minute, 1_044_480, noBlock, 12},
+		{0, time.Minute, 1_044_540, noBlock, 0},
+		{8, time.Second, 1, noBlock, 0},
+		{8, time.Second, 10_800, noBlock, 0}, // a block id would reach, but 4-byte words do not fit.
+		{11, time.Second, 1, noBlock, 0},
+		{12, time.Second, 1, noBlock, 12},
+		{12, time.Second, 2, noBlock, 0},
+		{12, time.Second, 544, noBlock, 0},
+		{13, time.Second, 271, noBlock, 12},
+		{13, time.Second, 272, 5, 0},
+		{13, time.Second, 524_289, noBlock, 12},
+		{13, time.Second, 524_290, noBlock, 0},
+		{16, time.Second, 196_609, noBlock, 14},
+		{16, time.Second, 196_610, noBlock, 13},
+		{24, time.Second, 257, 4, 0},
+		{24, time.Second, 130_817, noBlock, 15},
+		{24, time.Second, 130_818, noBlock, 14},
+		{24, time.Second, 1_048_321, noBlock, 12},
+		{24, time.Second, 1_048_322, noBlock, 0},
 	}
 	for _, tc := range cases {
-		name := fmt.Sprintf("countBits=%d/precision=%s/window=%ds/fingerprint=%t",
-			tc.countBits, tc.precision, tc.windowSeconds, tc.fingerprint)
-		t.Run(name, func(t *testing.T) {
-			c := newTestCache(t, Config{
-				Precision:       tc.precision,
-				WindowSize:      time.Duration(tc.windowSeconds) * time.Second,
-				CountBits:       tc.countBits,
-				FingerprintKeys: tc.fingerprint,
-			})
+		for _, fingerprint := range []bool{false, true} {
+			name := fmt.Sprintf("countBits=%d/precision=%s/window=%ds/fingerprint=%t",
+				tc.countBits, tc.precision, tc.windowSeconds, fingerprint)
+			t.Run(name, func(t *testing.T) {
+				c := newTestCache(t, Config{
+					Precision:       tc.precision,
+					WindowSize:      time.Duration(tc.windowSeconds) * time.Second,
+					CountBits:       tc.countBits,
+					FingerprintKeys: fingerprint,
+				})
 
-			countBits := Config{CountBits: tc.countBits}.countBits()
-			want := newWideLayout(countBits)
-			switch {
-			case tc.wantBlock != noBlock:
-				want = newCompactLayout(countBits, uint(tc.wantBlock))
-			case tc.wantCountBits != 0:
-				want = newNarrowLayout(countBits, tc.wantCountBits)
-			}
-			if c.layout != want {
-				t.Fatalf("layout = %+v, want %+v", c.layout, want)
-			}
-			requireShardsOfLayout(t, c)
-			if fingerprinted := c.fingerprinted != nil; fingerprinted != tc.fingerprint {
-				t.Fatalf("fingerprinted shards set = %t, want %t", fingerprinted, tc.fingerprint)
-			}
-			if !layoutFitsWindow(c.layout, tc.windowSeconds) {
-				t.Fatalf("picked a layout %+v that does not fit the window", c.layout)
-			}
-		})
+				countBits := Config{CountBits: tc.countBits}.countBits()
+				want := newWideLayout(countBits)
+				switch {
+				case tc.wantBlock != noBlock:
+					want = newCompactLayout(countBits, uint(tc.wantBlock))
+				case tc.wantCountBits != 0:
+					want = newNarrowLayout(countBits, tc.wantCountBits)
+				}
+				if c.layout != want {
+					t.Fatalf("layout = %+v, want %+v", c.layout, want)
+				}
+				requireShardsOfLayout(t, c)
+				if fingerprinted := c.fingerprinted != nil; fingerprinted != fingerprint {
+					t.Fatalf("fingerprinted shards set = %t, want %t", fingerprinted, fingerprint)
+				}
+				if !layoutFitsWindow(c.layout, tc.windowSeconds) {
+					t.Fatalf("picked a layout %+v that does not fit the window", c.layout)
+				}
+			})
+		}
 	}
 }
 
@@ -104,7 +102,7 @@ func requireShardsOfLayout(t *testing.T, c *Cache) {
 	t.Helper()
 	compact, narrow, wide := c.compactShards != nil, c.narrowShards != nil, c.wide != nil
 	if f := c.fingerprinted; f != nil {
-		narrow, wide = narrow || f.narrow != nil, wide || f.wide != nil
+		compact, narrow, wide = compact || f.compact != nil, narrow || f.narrow != nil, wide || f.wide != nil
 	}
 	wantCompact := c.layout.fitsCompactWords()
 	wantNarrow := !wantCompact && c.layout.fitsNarrowWords()
@@ -263,11 +261,10 @@ func requireWordWidthsAgree(t *testing.T, tc differentialCase) {
 		newTestCacheWithLayout(t, cfg, cfg.bucketLayout()),
 		newTestCacheWithLayout(t, cfg, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
 		newTestCache(t, fingerprinted),
+		newTestCacheWithLayout(t, fingerprinted, cfg.bucketLayout()),
 		newTestCacheWithLayout(t, fingerprinted, newNarrowLayout(cfg.countBits(), fuzzNarrowCountBits)),
 	}
-	for _, layout := range compactTestLayouts(cfg) {
-		caches = append(caches, newTestCacheWithLayout(t, cfg, layout))
-	}
+	caches = append(caches, newCompactTestCachesInBothKeyModes(t, cfg)...)
 	seq := newDifferentialSequence(tc, caches[0].layout)
 	model := newWindowModel(int64(cfg.Precision/time.Second), int64(cfg.WindowSize/time.Second), caches[0].layout)
 	future := futureModel{model: model, skew: tc.skew}

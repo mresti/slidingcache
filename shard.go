@@ -11,8 +11,9 @@ import (
 // concurrently. Its entries hold their buckets in words of type W, the width New
 // picked for the Cache, and its map is keyed by K: the key itself, or its
 // fingerprint when Config.FingerprintKeys is set. A Cache of compact words wraps
-// shard[uint16, string] in a compactShard, which replaces its store, count and
-// sweep: the methods below never touch a compact entry.
+// shard[uint16, string] in a compactShard, or shard[uint16, fingerprint] in a
+// compactFingerprintShard, which replaces its store, count and sweep: the
+// methods below never touch a compact entry.
 type shard[W word, K shardKey] struct {
 	// rejects comes first, and is padded to a whole cache line, so the atomic
 	// writes of the rejection paths never invalidate the line holding mu and

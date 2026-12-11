@@ -501,9 +501,9 @@ cost per operation without the saving.
 
 #### Compact words
 
-Where 4-byte words fit, keys are not [fingerprinted](#key-fingerprints) and
-`WindowSize` is at most 69,631 s (19 hours), `New` stores the buckets in
-compact 2-byte words instead. A key's words share one array, divided into
+Where 4-byte words fit and `WindowSize` is at most 69,631 s (19 hours), `New`
+stores the buckets in compact 2-byte words instead, whether or not keys are
+[fingerprinted](#key-fingerprints). A key's words share one array, divided into
 blocks of `2^b` seconds, `b` the smallest that the window fills at most 16
 times. A word holds a bucket's offset in its block and one digit of `16−b` bits
 of its count, and a bucket takes as many words as its count has digits in base
@@ -594,11 +594,11 @@ maps are keyed by a 128-bit fingerprint of the key instead, two `hash/maphash`
 passes under seeds drawn for each `Cache`, and the cache retains no key string.
 The fingerprint takes the 16 bytes of map slot the string header took, so a key
 costs its string's allocation less (48 bytes at 36 bytes, 16 at 16 bytes; see
-[Cost per key](#cost-per-key)), and the maps' keys hold no pointer. A
-fingerprinting cache keeps [4-byte words](#4-byte-words) where the default mode
-stores [compact words](#compact-words), so past a few buckets per key it costs
-more than the default mode: 115 against 147 bytes per key at 10 buckets of one
-event, but 3,139 against 1,395 at 600 (measured once, 100,000 keys).
+[Cost per key](#cost-per-key)), and the maps' keys hold no pointer. The
+buckets take the words they take in the default mode,
+[compact words](#compact-words) included, so the saving holds whatever the
+buckets: 99 against 147 bytes per key at 10 buckets of one event, 1,347 against
+1,395 at 600 (100,000 keys of 36 bytes).
 
 Every result is the one the default mode returns, except when two keys held at
 the same time share a fingerprint. Such keys may be counted as one: `Store` and
@@ -628,10 +628,10 @@ Measured on an Apple M2 (Go 1.27, ns per call, one goroutine;
 
 | Benchmark | Default | `FingerprintKeys` |
 |---|---:|---:|
-| `Store`, 100,000 keys of 9 bytes | 33.8 | 40.6 |
-| `Store`, 100,000 keys of 36 bytes | 61.7 | 41.4 |
-| `Get` hit, 100,000 keys of 9 bytes | 27.8 | 37.3 |
-| `Store`, one 3-byte hot key | 17.6 | 26.0 |
+| `Store`, 100,000 keys of 9 bytes | 32.3 | 40.6 |
+| `Store`, 100,000 keys of 36 bytes | 61.0 | 41.1 |
+| `Get` hit, 100,000 keys of 9 bytes | 28.1 | 37.1 |
+| `Store`, one 3-byte hot key | 17.8 | 25.7 |
 
 Use it when keys are long or numerous enough for their strings to matter and a
 vanishing chance of over-counting is acceptable; keep the default when every
@@ -702,20 +702,20 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 
 - The key string is charged at its allocation size class: 36 bytes take 48, a
   16-byte key takes 16 (91 bytes per key at one bucket). With
-  [`FingerprintKeys`](#key-fingerprints) the cache retains no key string but
-  keeps [4-byte words](#4-byte-words): 71 bytes per key at one bucket, 115 at
-  10, 49,239 at a full window, whatever the key length.
+  [`FingerprintKeys`](#key-fingerprints) the cache retains no key string: 75
+  bytes per key at one bucket, 99 at 10, 1,347 at 600, 24,663 at a full window,
+  whatever the key length.
 - `entry` is the slice header plus a 32-bit cached total and the 32-bit base
   of the key's words: 32 bytes at every word width.
 - The bucket array holds [compact words](#compact-words), one per bucket of a
   single event, plus the header and a directory word per block, and is charged
   at its capacity, not its length: 4 words for one bucket, which the allocator
   packs with other small allocations, 16 for 10 buckets, 72 for 60, 640 for
-  600 and 12,288 for a full window. 4-byte words, as a fingerprinting cache
-  keeps, pay 4, 48, 240, 3,072 and 49,152 bytes of bucket array on these rows
-  (live 119, 163, 355, 3,187 and 49,286 with the key string); 8-byte words pay
-  8, 80, 576, 5,376 and 98,304. The one-bucket row is the only one where compact
-  words cost more, by the 4 bytes of their header.
+  600 and 12,288 for a full window. 4-byte words pay 4, 48, 240, 3,072 and
+  49,152 bytes of bucket array on these rows (live 119, 163, 355, 3,187 and
+  49,286 with the key string); 8-byte words pay 8, 80, 576, 5,376 and 98,304.
+  The one-bucket row is the only one where compact words cost more, by the 4
+  bytes of their header.
 - The map is the remainder: a 24-byte slot (key header and entry pointer) plus a
   control byte, divided by how full the shard's tables are. It moves between about
   35 and 56 bytes per key with the number of keys per shard (measured from 25,000
@@ -761,6 +761,8 @@ allocated per key:
   when it fills that room. Keys thinning from a full window to one event every
   10, 14 or 400 seconds gave back three quarters of their arrays within two
   windows.
+- With [`FingerprintKeys`](#key-fingerprints) the 600-bucket row costs 1,612
+  bytes live: the same arrays, without the key string.
 
 `BenchmarkMemoryWorkloadCounts` fills the same configuration with keys whose
 buckets take more events, buckets spread evenly over the window: in the mixes,
@@ -768,17 +770,17 @@ a quarter of the keys are hot, with 4,096 to 4,159 events in every bucket
 (worst) or in a tenth of them (peak), and the others cold, with 3 events per
 bucket on average, or warm, with 64 to 95 (coldmid); the last row is one key
 hot in every bucket of a full window. Live heap per key, keys included, against
-4-byte words:
+4-byte words, and with [`FingerprintKeys`](#key-fingerprints):
 
-| Buckets per key | Keys | Mix | Compact words | 4-byte words |
-|---:|---:|---|---:|---:|
-| 600 | 40 | worst | 2,253 | 3,341 |
-| 600 | 40 | peak | 1,677 | 3,341 |
-| 600 | 40 | coldmid | 3,597 | 3,341 |
-| 2,000 | 40 | worst | 6,413 | 9,753 |
-| 2,000 | 40 | peak | 4,685 | 9,741 |
-| 2,000 | 40 | coldmid | 10,447 | 9,753 |
-| 10,800 | 1 | hot | 70,520 | 53,656 |
+| Buckets per key | Keys | Mix | Compact words | 4-byte words | Compact, `FingerprintKeys` |
+|---:|---:|---|---:|---:|---:|
+| 600 | 40 | worst | 2,253 | 3,341 | 2,207 |
+| 600 | 40 | peak | 1,677 | 3,341 | 1,631 |
+| 600 | 40 | coldmid | 3,597 | 3,341 | 3,546 |
+| 2,000 | 40 | worst | 6,413 | 9,753 | 6,362 |
+| 2,000 | 40 | peak | 4,685 | 9,741 | 4,634 |
+| 2,000 | 40 | coldmid | 10,447 | 9,753 | 10,394 |
+| 10,800 | 1 | hot | 70,520 | 53,656 | 70,096 |
 
 The counts follow the digits of each bucket (see [Compact words](#compact-words)):
 cold buckets take one word, warm ones two, hot ones three, where a 4-byte word
