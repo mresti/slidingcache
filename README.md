@@ -418,7 +418,7 @@ without any change to the export above.
 | `SweepInterval` | `time.Duration` | no       | `WindowSize`       | Period of the background janitor. May be sub-second (useful in tests). Must be `>= 0`. |
 | `MaxFutureSkew` | `time.Duration` | no       | `0` (disabled)     | Furthest a bucket timestamp may lie ahead of `Clock()` before `Store` and `Get` reject it with `-2`. Must be `>= 0` and a whole multiple of `time.Second`. See [Future events and the `-2` sentinel](#future-events-and-the--2-sentinel). |
 | `Clock`         | `func() int64`  | no       | Unix wall clock    | Current epoch in `EpochUnit`. Consulted only when `MaxFutureSkew > 0`, and only by an event that would advance the high-water mark. `nil` means `time.Now().UnixNano()`/`UnixMilli()`/`Unix()` per `EpochUnit`; setting it without `MaxFutureSkew` is an error. |
-| `CountBits`     | `int`           | no       | `20`               | Width of the per-bucket event count inside an 8-byte bucket word; the other `63−CountBits` bits hold the bucket timestamp in seconds. It also decides which windows get 4-byte words. Must be `0` (the default) or between `8` and `24`. See [`CountBits` and the epoch range](#countbits-and-the-epoch-range). |
+| `CountBits`     | `int`           | no       | `20`               | Width of the per-bucket event count inside an 8-byte bucket word; the other `63−CountBits` bits hold the bucket timestamp in seconds. It also decides which windows get 4-byte or [compact](#compact-words) words. Must be `0` (the default) or between `8` and `24`. See [`CountBits` and the epoch range](#countbits-and-the-epoch-range). |
 | `FingerprintKeys` | `bool`        | no       | `false`            | Keep a 128-bit fingerprint of each key instead of the key string: 48 bytes less per 36-byte key, but keys sharing a fingerprint may count as one (odds about `n²/2^129` for `n` keys). See [Key fingerprints](#key-fingerprints). |
 
 `Precision` and `WindowSize` must be positive, whole-second durations: sub-second
@@ -499,6 +499,49 @@ twice that count per bucket uses more memory than 8-byte words would. A cache
 that keeps 8-byte words decodes its words the same way and pays the same small
 cost per operation without the saving.
 
+#### Compact words
+
+Where 4-byte words fit, keys are not [fingerprinted](#key-fingerprints) and
+`WindowSize` is at most 69,631 s (19 hours), `New` stores the buckets in
+compact 2-byte words instead. A key's words share one array, divided into
+blocks of `2^b` seconds, `b` the smallest that the window fills at most 16
+times. A word holds a bucket's offset in its block and one digit of `16−b` bits
+of its count, and a bucket takes as many words as its count has digits in base
+`2^(16−b)`. The array also holds a 4-byte header and 2 bytes for each block the
+key's buckets span: 24 bytes for a key spread over a whole 3-hour window.
+
+| `WindowSize` | block | digit bits | events per bucket in 1 / 2 / 3 words |
+|---|---|---|---|
+| 2,176–4,351 s (to 72 minutes) | 256 s | 8 | 255 / 65,535 / 16,777,215 |
+| 4,352–8,703 s (to 2.4 hours) | 512 s | 7 | 127 / 16,383 / 2,097,151 |
+| 8,704–17,407 s (to 4.8 hours) | 1,024 s | 6 | 63 / 4,095 / 262,143 |
+| 17,408–34,815 s (to 9.7 hours) | 2,048 s | 5 | 31 / 1,023 / 32,767 |
+| 34,816–69,631 s (to 19 hours) | 4,096 s | 4 | 15 / 255 / 4,095 |
+
+Shorter windows get narrower blocks and wider digits, down to 1-second blocks
+and 16-bit digits up to 16 seconds. The block follows from the window alone; a
+`CountBits` too coarse for 4-byte words keeps 8-byte words here too.
+
+A bucket therefore costs what its events need rather than what the widest
+count would. At 3 hours, against the 4-byte word of the same window:
+
+| Events per bucket | Compact words | 4-byte words |
+|---:|---:|---:|
+| 1–63 | 2 B | 4 B |
+| 64–4,095 | 4 B | 4 B |
+| 4,096–262,143 | 6 B | 4 B |
+| 262,144–524,286 | 8 B | 8 B |
+| 524,287–16,777,215 | 8 B | 4 B per 262,143 events |
+
+Keys whose buckets mostly take fewer than 64 events pay half; keys taking
+thousands per bucket pay up to 1.5 times as much. See
+[Cost per key](#cost-per-key) for measured mixes. Like the width, the encoding
+changes nothing `Store`, `Get` and `Stats` return. On an Apple M2, `Store` and
+`Get` cost what they do in 4-byte words, within 3%, on keys of a few buckets
+and for an in-order `Store` into a sliding key of 600 to 10,800 buckets; a
+`Store` out of order into such a key costs up to a fifth more, and a sweep up
+to 9% more (`BenchmarkStoreSlidingKeys`, `BenchmarkSweep`).
+
 ### Choosing `Shards`
 
 Every operation locks the shard that owns its key, so under concurrent write
@@ -551,7 +594,11 @@ maps are keyed by a 128-bit fingerprint of the key instead, two `hash/maphash`
 passes under seeds drawn for each `Cache`, and the cache retains no key string.
 The fingerprint takes the 16 bytes of map slot the string header took, so a key
 costs its string's allocation less (48 bytes at 36 bytes, 16 at 16 bytes; see
-[Cost per key](#cost-per-key)), and the maps' keys hold no pointer.
+[Cost per key](#cost-per-key)), and the maps' keys hold no pointer. A
+fingerprinting cache keeps [4-byte words](#4-byte-words) where the default mode
+stores [compact words](#compact-words), so past a few buckets per key it costs
+more than the default mode: 115 against 147 bytes per key at 10 buckets of one
+event, but 3,139 against 1,395 at 600 (measured once, 100,000 keys).
 
 Every result is the one the default mode returns, except when two keys held at
 the same time share a fingerprint. Such keys may be counted as one: `Store` and
@@ -606,7 +653,10 @@ bounded through four mechanisms:
    the window fits (see [4-byte words](#4-byte-words)) and 8 otherwise, so a key
    that never receives more than one event per bucket costs at most the memory
    of a bare timestamp per event, half of it in 4-byte words, plus the entry's
-   cached total, and every key above that rate pays less. The cached total is exact up to 2^31−1 retained events
+   cached total, and every key above that rate pays less. Where 4-byte words
+   fit, windows up to 19 hours store [compact words](#compact-words) instead, 2
+   bytes per digit of a bucket's count: a quarter of a bare timestamp for a
+   bucket of a few events. The cached total is exact up to 2^31−1 retained events
    per key; a key retaining more sums its words on every `Store` and `Get`,
    which stays exact but costs a pass over the key's words.
 2. **Lazy pruning.** Every accepted `Store` prunes the touched key's expired
@@ -644,26 +694,28 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 
 | Buckets per key | Keys | Live | Key string | `entry` | Bucket array | Map |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 100,000 | 119 | 48 | 32 | 4 | 35 |
-| 10 | 100,000 | 163 | 48 | 32 | 48 | 35 |
-| 60 | 100,000 | 355 | 48 | 32 | 240 | 35 |
-| 600 | 100,000 | 3,187 | 48 | 32 | 3,072 | 35 |
-| 10,800 (full window) | 1,000 | 49,286 | 48 | 32 | 49,152 | 54 |
+| 1 | 100,000 | 123 | 48 | 32 | 8 | 35 |
+| 10 | 100,000 | 147 | 48 | 32 | 32 | 35 |
+| 60 | 100,000 | 259 | 48 | 32 | 144 | 35 |
+| 600 | 100,000 | 1,395 | 48 | 32 | 1,280 | 35 |
+| 10,800 (full window) | 1,000 | 24,710 | 48 | 32 | 24,576 | 54 |
 
 - The key string is charged at its allocation size class: 36 bytes take 48, a
-  16-byte key takes 16 (87 bytes per key at one bucket). With
-  [`FingerprintKeys`](#key-fingerprints) the cache retains no key string, and
-  the rows above drop by its 48 bytes: 71 bytes per key at one bucket, 115 at
-  10, 49,238 at a full window, whatever the key length.
+  16-byte key takes 16 (91 bytes per key at one bucket). With
+  [`FingerprintKeys`](#key-fingerprints) the cache retains no key string but
+  keeps [4-byte words](#4-byte-words): 71 bytes per key at one bucket, 115 at
+  10, 49,239 at a full window, whatever the key length.
 - `entry` is the slice header plus a 32-bit cached total and the 32-bit base
-  of the key's words: 32 bytes at either word width.
-- The bucket array holds 4-byte words, since a 3-hour window fits them (see
-  [4-byte words](#4-byte-words)), and is charged at its capacity, not its
-  length: growth and size-class rounding give one bucket one word, which the
-  allocator packs with other small allocations, 10 buckets 12 words, 60 buckets
-  60 words, 600 buckets 768 words and a full window 12,288 words, at most 1.28
-  times the 4 bytes per bucket on these rows. A configuration that keeps 8-byte
-  words pays 8, 80, 576, 5,376 and 98,304 bytes of bucket array on these rows.
+  of the key's words: 32 bytes at every word width.
+- The bucket array holds [compact words](#compact-words), one per bucket of a
+  single event, plus the header and a directory word per block, and is charged
+  at its capacity, not its length: 4 words for one bucket, which the allocator
+  packs with other small allocations, 16 for 10 buckets, 72 for 60, 640 for
+  600 and 12,288 for a full window. 4-byte words, as a fingerprinting cache
+  keeps, pay 4, 48, 240, 3,072 and 49,152 bytes of bucket array on these rows
+  (live 119, 163, 355, 3,187 and 49,286 with the key string); 8-byte words pay
+  8, 80, 576, 5,376 and 98,304. The one-bucket row is the only one where compact
+  words cost more, by the 4 bytes of their header.
 - The map is the remainder: a 24-byte slot (key header and entry pointer) plus a
   control byte, divided by how full the shard's tables are. It moves between about
   35 and 56 bytes per key with the number of keys per shard (measured from 25,000
@@ -671,8 +723,8 @@ live heap after a forced collection, in bytes per key (Go 1.27, 64-bit):
 - The cache is never pruned during the fill; the next table covers a cache
   whose window slides.
 
-At 100,000 keys that is about 319 MB live at 600 buckets per key and 4.9 GB at a
-full window. Filling also produces garbage, the arrays and map tables each key
+At 100,000 keys that is about 140 MB live at 600 buckets per key and 2.5 GB at
+a full window. Filling also produces garbage, the arrays and map tables each key
 outgrew: the benchmark reports it as `alloc-B/key`, about three to four times the
 live cost on the larger rows.
 
@@ -685,25 +737,56 @@ allocated per key:
 | Live buckets per key | Period | Keys | Live | Bucket array | Allocated while sliding |
 |---:|---:|---:|---:|---:|---:|
 | 10 | 18 min | 100,000 | 163 | 48 | 0 |
-| 60 | 3 min | 100,000 | 355 | 240 | 0 |
-| 600 | 18 s | 20,000 | 3,196 | 3,072 | 9,216 |
-| 10,800 (full window) | 1 s | 1,000 | 49,286 | 49,152 | 344,064 |
+| 60 | 3 min | 100,000 | 307 | 192 | 0 |
+| 600 | 18 s | 20,000 | 1,660 | 1,536 | 6,144 |
+| 10,800 (full window) | 1 s | 1,000 | 24,710 | 24,576 | 172,032 |
 
-- Up to 256 buckets, pruning shifts the survivors to the front of the array, so
-  a sliding key keeps the array it filled and allocates nothing.
-- Beyond 256, pruning re-slices the array forward, which gives up the room before
-  the survivors, and the key moves to a new array once it has filled the room at
-  the end. The new array holds what the key retains plus a quarter, at most the
-  window plus an eighth, rounded up to a size class: 768 words at 600 buckets,
-  12,288 at a full window. Those moves are the allocation in the last column: a
-  600-bucket key reallocates its 3 KB array every 168 buckets, a full-window key
-  its 48 KB array every 1,488 buckets.
+- A key whose buckets lie far apart pays a directory word for nearly each of
+  them: 10 buckets 18 minutes apart cost what 4-byte words did.
+- Up to 1 KB of survivors (512 compact words, 256 4-byte ones), pruning shifts
+  them to the front of the array, so a sliding key keeps the array it filled and
+  allocates nothing.
+- Beyond that, pruning re-slices the array forward, which gives up the room
+  before the survivors, and the key moves to a new array once it has filled the
+  room at the end. The new array holds what the key retains plus a quarter, at
+  most the window plus an eighth, rounded up to a size class: 768 words at 600
+  buckets, 12,288 at a full window. Those moves are the allocation in the last
+  column: a 600-bucket key reallocates its 1.5 KB array about every 150 buckets,
+  a full-window key its 24 KB array about every 1,500 buckets. With 4-byte words
+  these rows cost 3,196 and 49,286 bytes live, and 9,216 and 344,064 while
+  sliding.
 - A key whose rate drops gives back the array it no longer needs: pruning
   right-sizes it once the array's capacity exceeds twice its buckets, and a key
   whose remaining room is smaller than its buckets moves to a smaller array
   when it fills that room. Keys thinning from a full window to one event every
   10, 14 or 400 seconds gave back three quarters of their arrays within two
   windows.
+
+`BenchmarkMemoryWorkloadCounts` fills the same configuration with keys whose
+buckets take more events, buckets spread evenly over the window: in the mixes,
+a quarter of the keys are hot, with 4,096 to 4,159 events in every bucket
+(worst) or in a tenth of them (peak), and the others cold, with 3 events per
+bucket on average, or warm, with 64 to 95 (coldmid); the last row is one key
+hot in every bucket of a full window. Live heap per key, keys included, against
+4-byte words:
+
+| Buckets per key | Keys | Mix | Compact words | 4-byte words |
+|---:|---:|---|---:|---:|
+| 600 | 40 | worst | 2,253 | 3,341 |
+| 600 | 40 | peak | 1,677 | 3,341 |
+| 600 | 40 | coldmid | 3,597 | 3,341 |
+| 2,000 | 40 | worst | 6,413 | 9,753 |
+| 2,000 | 40 | peak | 4,685 | 9,741 |
+| 2,000 | 40 | coldmid | 10,447 | 9,753 |
+| 10,800 | 1 | hot | 70,520 | 53,656 |
+
+The counts follow the digits of each bucket (see [Compact words](#compact-words)):
+cold buckets take one word, warm ones two, hot ones three, where a 4-byte word
+holds any of them. A hot bucket of 4,096 events costs the same three words as
+one of 32,768 to 262,143, so the rows stand for those counts too, at a fraction
+of the `Store`s. Hot keys alone cost 1.3 times as much, but a quarter of hot
+keys among cold ones still costs a third less; the coldmid mix, whose every
+bucket takes at least two words, is the only one that costs more, by 7 to 8%.
 
 ### Heap size and the garbage collector
 

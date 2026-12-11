@@ -535,6 +535,184 @@ func storeSeconds(b *testing.B, c *Cache, keySet []string, period int, baseEpoch
 	}
 }
 
+// countedWorkload is one shape of BenchmarkMemoryWorkloadCounts: keys distinct
+// 36-byte keys, each receiving events in buckets seconds spread evenly over the
+// window, as many per bucket as mix draws for it.
+type countedWorkload struct {
+	keys    int
+	buckets int
+	mix     countMix
+}
+
+// countMix is how many events a bucket receives, by the share of hot keys and
+// the counts it draws. The counts are the smallest of each class, as the
+// memory of a bucket follows its digits (see compactEntry): a cold count takes
+// one compact word, a warm one two and a hot one three, at 3 hours. A hot
+// bucket of 4,096 events therefore costs what one of 32,768 or 262,143 does,
+// in both encodings, at a fraction of the Stores.
+type countMix struct {
+	name string
+	// hotKeys makes one key in hotKeys hot, and the others cold.
+	hotKeys int
+	// hotBuckets is the share of a hot key's buckets, in percent, that are hot;
+	// the others are cold.
+	hotBuckets int
+	// warmColdKeys gives the cold keys warm counts instead of cold ones.
+	warmColdKeys bool
+}
+
+var (
+	// worstMix: a quarter of the keys hot in every bucket, the rest cold.
+	worstMix = countMix{name: "worst", hotKeys: 4, hotBuckets: 100}
+	// peakMix: a quarter of the keys hot in a tenth of their buckets.
+	peakMix = countMix{name: "peak", hotKeys: 4, hotBuckets: 10}
+	// coldMidMix: worstMix with warm counts on the cold keys.
+	coldMidMix = countMix{name: "coldmid", hotKeys: 4, hotBuckets: 100, warmColdKeys: true}
+	// hotMix: every key hot in every bucket.
+	hotMix = countMix{name: "hot", hotKeys: 1, hotBuckets: 100}
+)
+
+// count draws the events of one bucket of key k from state.
+func (m countMix) count(k int, state *uint64) int {
+	r := splitmix64(state)
+	switch hot := k%m.hotKeys == m.hotKeys-1; {
+	case hot && int(r%100) < m.hotBuckets:
+		return 4_096 + int(r>>8%64) // three digits.
+	case m.warmColdKeys:
+		return 64 + int(r>>8%32) // two digits.
+	}
+	events := 1 // a geometric count of mean 3, one digit.
+	for r>>8%3 != 0 && events < 63 {
+		events++
+		r = splitmix64(state)
+	}
+	return events
+}
+
+// BenchmarkMemoryWorkloadCounts reports what BenchmarkMemoryWorkload does for
+// keys whose buckets receive many events, which the compact words store in
+// more words: a quarter of the keys hot in every bucket or in a tenth of them,
+// with cold or warm counts on the rest, and one key hot over a whole window.
+// The key counts are small, since every event is one Store: a hot bucket takes
+// over 4,000. live-B/key is the heap the cache retains after a forced
+// collection, key strings included, and events/key what each key received.
+func BenchmarkMemoryWorkloadCounts(b *testing.B) {
+	workloads := []countedWorkload{
+		{keys: 40, buckets: 600, mix: worstMix},
+		{keys: 40, buckets: 600, mix: peakMix},
+		{keys: 40, buckets: 600, mix: coldMidMix},
+		{keys: 40, buckets: 2_000, mix: worstMix},
+		{keys: 40, buckets: 2_000, mix: peakMix},
+		{keys: 40, buckets: 2_000, mix: coldMidMix},
+		{keys: 1, buckets: slidingWindowSeconds, mix: hotMix},
+	}
+	for _, w := range workloads {
+		b.Run(fmt.Sprintf("keys=%d/buckets=%d/%s", w.keys, w.buckets, w.mix.name), func(b *testing.B) {
+			for range b.N {
+				measureCountedWorkload(b, w)
+			}
+			b.ReportMetric(0, "ns/op")
+		})
+	}
+}
+
+func measureCountedWorkload(b *testing.B, w countedWorkload) {
+	b.Helper()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	c, err := New(workloadConfig())
+	if err != nil {
+		b.Fatalf("New returned error: %v", err)
+	}
+	events := fillWithCounts(b, c, w)
+
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(c)
+	_ = c.Close()
+
+	live := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	b.ReportMetric(float64(live)/float64(w.keys), "live-B/key")
+	b.ReportMetric(float64(events)/float64(w.keys), "events/key")
+}
+
+// fillWithCounts stores w into c, key by key, and returns the events stored.
+// Each Store is checked to return the events the key has received, which the
+// window, wider than any shape, never expires.
+func fillWithCounts(b *testing.B, c *Cache, w countedWorkload) int {
+	b.Helper()
+	const baseEpoch = 1_700_000_000
+	keySet := makeOwnedKeys(w.keys, 36)
+	state := uint64(w.buckets)
+	events := 0
+	for k, key := range keySet {
+		stored := 0
+		for bucket := range w.buckets {
+			second := baseEpoch + int64(bucket*slidingWindowSeconds/w.buckets)
+			for range w.mix.count(k, &state) {
+				stored++
+				if got := c.Store(second, key); got != stored {
+					b.Fatalf("Store(%d, key %d) = %d, want %d", second, k, got, stored)
+				}
+			}
+		}
+		events += stored
+	}
+	return events
+}
+
+// BenchmarkStoreSlidingKeys measures Store on keys that each hold about
+// buckets live buckets of a sliding 3-hour window: every round moves the mark
+// by window/buckets seconds and gives each key one event there, except that a
+// share ooo of the events lands up to maxLag seconds in the past, out of order
+// but within the window. late/op guards the measurement against events that
+// fell out of it.
+func BenchmarkStoreSlidingKeys(b *testing.B) {
+	for _, buckets := range []int{600, 2_000, 10_800} {
+		for _, row := range []struct {
+			ooo    int // percent.
+			maxLag int64
+		}{{0, 0}, {30, 600}, {30, slidingWindowSeconds / 2}} {
+			b.Run(fmt.Sprintf("buckets=%d/ooo=%d%%/lag=%d", buckets, row.ooo, row.maxLag), func(b *testing.B) {
+				storeSlidingKeys(b, buckets, row.ooo, row.maxLag)
+			})
+		}
+	}
+}
+
+func storeSlidingKeys(b *testing.B, buckets, ooo int, maxLag int64) {
+	const (
+		keys      = 64
+		baseEpoch = 1_700_000_000
+	)
+	c := newBenchCache(b, workloadConfig())
+	keySet := makeKeys(keys)
+	period := int64(slidingWindowSeconds / buckets)
+	lags := make([]int64, 4_096)
+	state := uint64(buckets)
+	for i := range lags {
+		if r := splitmix64(&state); int(r%100) < ooo {
+			lags[i] = 1 + int64(r>>8)%maxLag
+		}
+	}
+	epoch := func(i int) int64 { return baseEpoch + int64(i/keys)*period - lags[i%len(lags)] }
+	warm := 2 * buckets * keys
+	for i := range warm {
+		c.Store(epoch(i), keySet[i%keys])
+	}
+	before := c.Stats()
+	runtime.GC()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := warm; i < warm+b.N; i++ {
+		c.Store(epoch(i), keySet[i%keys])
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(c.Stats().Late-before.Late)/float64(b.N), "late/op")
+}
+
 // makeOwnedKeys returns n distinct, deterministic keys of keyLen bytes, each its
 // own allocation as a key decoded from a request would be. A 36-byte key is
 // formatted like a UUID; any other length is plain hex. The digits come from a
@@ -643,13 +821,30 @@ func BenchmarkStoreMediumCardinalitySameBucket(b *testing.B) {
 // in them. The window slides, so entries stay bounded and per-op cost is
 // b.N-independent.
 func BenchmarkStoreHotKeyNanos(b *testing.B) {
+	storeHotKeyNanos(b, 300*time.Second)
+}
+
+// BenchmarkStoreHotKeyWindows is BenchmarkStoreHotKeyNanos over longer
+// windows. At 3 hours the compact words hold the ~20k events of a bucket in
+// three 6-bit digits, so the newest bucket carries into its second digit every
+// 64 events and into its third every 4,096: the multi-digit path a hot key
+// takes, which the 300 s window, with 11-bit digits, takes in two.
+func BenchmarkStoreHotKeyWindows(b *testing.B) {
+	for _, window := range []time.Duration{3 * time.Hour} {
+		b.Run(fmt.Sprintf("window=%s", window), func(b *testing.B) {
+			storeHotKeyNanos(b, window)
+		})
+	}
+}
+
+func storeHotKeyNanos(b *testing.B, window time.Duration) {
 	const (
 		baseEpoch     = 1_700_000_000 * int64(time.Second)
 		nanosPerEvent = 50_000
 	)
 	c := newBenchCache(b, Config{
 		Precision:     time.Second,
-		WindowSize:    300 * time.Second,
+		WindowSize:    window,
 		EpochUnit:     EpochInNanos,
 		SweepInterval: time.Hour, // keep the janitor out of the measurement.
 	})

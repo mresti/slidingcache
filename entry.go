@@ -10,15 +10,15 @@ import (
 // is split is not fixed by this type; a bucketLayout decides it per Cache, and
 // every read and write of a word goes through one.
 //
-// A word comes in two widths. An 8-byte word has room for the whole timestamp,
-// a 4-byte word only for its low bits, the timestamp modulo 2^offsetBits
-// seconds. Either way the entry's base supplies the rest: every timestamp an
-// entry retains lies less than 2^offsetBits seconds after its base, so
-// subtracting the base's own low bits in the word's width, which wraps, gives
-// the distance of a timestamp from the base whatever its high bits were. New
-// picks one width per Cache (see Config.bucketLayout), so no operation branches
-// on it: entry and shard are generic over the word, and the compiler builds
-// each of them once per width.
+// A packed word comes in two widths. An 8-byte word has room for the whole
+// timestamp, a 4-byte word only for its low bits, the timestamp modulo
+// 2^offsetBits seconds. Either way the entry's base supplies the rest: every
+// timestamp an entry retains lies less than 2^offsetBits seconds after its
+// base, so subtracting the base's own low bits in the word's width, which
+// wraps, gives the distance of a timestamp from the base whatever its high bits
+// were. New picks one width per Cache (see Config.bucketLayout), so no
+// operation branches on it: entry and shard are generic over the word, and the
+// compiler builds each of them once per width.
 //
 // Events that share a bucket are indistinguishable to the window semantics, so
 // storing a count instead of one timestamp per event is lossless. Packing that
@@ -31,7 +31,12 @@ import (
 // bucket an increment of the word itself, which is what the record methods do
 // once accepts has confirmed there is room; incrementing a full count would
 // carry into the timestamp instead.
-type word interface{ uint32 | uint64 }
+//
+// A 2-byte word is the third width, and a different encoding: a shard of
+// uint16 holds compact entries, whose words are the digits of their buckets'
+// counts (see compactEntry). entry[uint16] is only ever the type the shard map
+// stores them as, and none of the methods below is called on it.
+type word interface{ uint16 | uint32 | uint64 }
 
 const (
 	// defaultCountBits is the count width of a Config that leaves CountBits

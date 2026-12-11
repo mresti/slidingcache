@@ -23,11 +23,15 @@
 //
 // Events that share a truncated timestamp are counted individually but stored
 // once, as a bucket holding their number, so a key's memory is bounded by
-// WindowSize/Precision buckets regardless of its event rate. A bucket is a
-// single word packing the timestamp and the count: 4 bytes when the window is
-// short enough, up to 12 days with the default Config.CountBits, and 8 bytes
-// otherwise. How an 8-byte word splits between the two, and therefore the range
-// of epochs the cache accepts whatever the width, follows from CountBits.
+// WindowSize/Precision buckets regardless of its event rate. Up to a window of
+// 19 hours, where 4-byte words fit and unless keys are fingerprinted (see
+// Config.CountBits), a bucket takes 2 bytes per digit of its count, in a base
+// the window sets: at 3 hours, 2 bytes up to 63 events, 4 up to 4,095 and 6 up
+// to 262,143. Otherwise a bucket is a single word packing the timestamp and the
+// count: 4 bytes when the window is short enough, up to 12 days with the
+// default Config.CountBits, and 8 bytes otherwise. How an 8-byte word splits
+// between the two, and therefore the range of epochs the cache accepts whatever
+// the width, follows from CountBits.
 //
 // # Out-of-order and late events
 //
@@ -277,12 +281,38 @@ type Config struct {
 	// bucket that outgrows the count of a 4-byte word spills like any other, so
 	// a key taking more than twice that count per bucket uses more memory than
 	// 8-byte words would.
+	//
+	// Where 4-byte words fit, keys are not fingerprinted and the window is at
+	// most 69,631 seconds (19 hours), New stores the buckets in compact 2-byte
+	// words instead. Each key's words share one array, divided into blocks of
+	// 2^b seconds, b the smallest that the window fills at most 16 times; a word
+	// holds a bucket's offset in its block and a digit of 16-b bits of its
+	// count, and a bucket takes as many words as its count has digits. A key
+	// also pays 4 bytes for the array's header and 2 for each block its buckets
+	// span. The block follows from the window alone:
+	//
+	//	WindowSize                     | block   | digit bits | events per bucket in 1 / 2 / 3 words
+	//	-------------------------------+---------+------------+-------------------------------------
+	//	2,176-4,351 s (to 72 minutes)  | 256 s   | 8          | 255 / 65,535 / 16,777,215
+	//	4,352-8,703 s (to 2.4 hours)   | 512 s   | 7          | 127 / 16,383 / 2,097,151
+	//	8,704-17,407 s (to 4.8 hours)  | 1,024 s | 6          | 63 / 4,095 / 262,143
+	//	17,408-34,815 s (to 9.7 hours) | 2,048 s | 5          | 31 / 1,023 / 32,767
+	//	34,816-69,631 s (to 19 hours)  | 4,096 s | 4          | 15 / 255 / 4,095
+	//
+	// Shorter windows get narrower blocks and wider digits, down to 1-second
+	// blocks and 16-bit digits up to 16 seconds. A key whose buckets take fewer
+	// than 2^(16-b) events each pays half the bytes of 4-byte words, one taking
+	// up to 2^(32-2b)-1 the same, and one taking more pays more: at 3 hours,
+	// 6 bytes per bucket from 4,096 events on, where a 4-byte word holds up to
+	// 262,143.
 	CountBits int
 	// FingerprintKeys makes the cache keep a 128-bit fingerprint of each key
 	// instead of the key string, so it no longer retains the strings passed to
 	// Store: a 36-byte key saves 48 bytes of heap, a 16-byte key 16, and the
 	// shard maps hold no pointer in their keys. The fingerprint is two
 	// hash/maphash passes over the key, under two seeds drawn for each Cache.
+	// The mode keeps 4-byte words where the default stores compact ones (see
+	// CountBits), so past a few buckets per key it costs more memory.
 	//
 	// Every result is the one the default mode returns except when two keys held
 	// at the same time share a fingerprint. Such keys may count as one: Store and
@@ -368,8 +398,9 @@ func (c Config) countBits() int {
 	return c.CountBits
 }
 
-// bucketLayout returns the layout of the cache's bucket words: 4-byte words
-// when the window fits them, 8-byte words otherwise.
+// bucketLayout returns the layout of the cache's bucket words, but for the
+// compact words of wordLayout: 4-byte words when the window fits them, 8-byte
+// words otherwise.
 //
 // A 4-byte word keeps the low offsetBits bits of the timestamp and the count in
 // the remaining 32-offsetBits; the entry's base, a multiple of
@@ -393,6 +424,20 @@ func (c Config) bucketLayout() bucketLayout {
 		}
 	}
 	return newWideLayout(countBits)
+}
+
+// wordLayout returns the layout New gives the cache's buckets: the compact
+// layout when the window has one, Config.bucketLayout gives it 4-byte words and
+// keys are not fingerprinted, the layout of Config.bucketLayout otherwise.
+func (c Config) wordLayout() bucketLayout {
+	layout := c.bucketLayout()
+	if c.FingerprintKeys || !layout.fitsNarrowWords() {
+		return layout
+	}
+	if compact, ok := c.compactLayout(); ok {
+		return compact
+	}
+	return layout
 }
 
 func (c Config) shardCount() int {
@@ -466,7 +511,7 @@ type Cache struct {
 	maxFutureSkew int64
 	clock         func() int64
 
-	// layout is the bucket word layout chosen by Config.bucketLayout. Store and
+	// layout is the bucket word layout chosen by Config.wordLayout. Store and
 	// Get use it to reject unrepresentable timestamps; the shards hold their own
 	// copy for the packing itself.
 	layout bucketLayout
@@ -478,26 +523,42 @@ type Cache struct {
 	done       chan struct{}
 	_          [8]byte
 
-	// narrowShards and wideShards are the shards of a Cache whose buckets are
-	// 4-byte and 8-byte words respectively, keyed by the key string. New sets
-	// exactly one of them, as the layout decides, or neither when keys are
-	// fingerprinted, so an operation takes the same branch every time and every
-	// entry below it is compiled for its width.
-	narrowShards []*shard[uint32, string]
-	shardMask    uint64
+	// compactShards, narrowShards and wide hold the shards of a Cache whose
+	// buckets are compact 2-byte words, 4-byte and 8-byte words respectively,
+	// keyed by the key string. New sets exactly one of them, as the layout
+	// decides, or none when keys are fingerprinted, so an operation takes the
+	// same branch every time and every entry below it is compiled for its width.
+	// The 8-byte shards, the rarest, sit behind a pointer, which keeps Cache to
+	// 256 bytes.
+	compactShards []*compactShard
+	shardMask     uint64
 
 	highWater atomic.Int64
 
 	hash HashFunc
 
-	wideShards []*shard[uint64, string]
+	narrowShards []*shard[uint32, string]
 	// fingerprinted holds the shards of a Cache built with
 	// Config.FingerprintKeys, and is nil otherwise.
 	fingerprinted *fingerprintedShards
+	wide          *wideShards
 
 	closeOnce sync.Once
 	janitor   sync.WaitGroup
-	_         [16]byte
+	_         [8]byte
+}
+
+// wideShards holds the shards of 8-byte words keyed by the key string.
+type wideShards struct {
+	shards []*shard[uint64, string]
+}
+
+// list returns the shards, or nil for a Cache without 8-byte string shards.
+func (w *wideShards) list() []*shard[uint64, string] {
+	if w == nil {
+		return nil
+	}
+	return w.shards
 }
 
 // cacheHalfSize is the offset at which Cache splits its read-only fields from
@@ -536,11 +597,12 @@ func New(cfg Config, opts ...Option) (*Cache, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	return newCache(cfg, cfg.bucketLayout(), opts)
+	return newCache(cfg, cfg.wordLayout(), opts)
 }
 
 // newCache builds a Cache from a validated cfg whose buckets follow layout:
-// cfg.bucketLayout(), or any other layout whose maxWindow fits the window.
+// cfg.wordLayout(), or any other layout that fits the window: a 4- or 8-byte
+// one whose maxWindow it does not exceed, or a compact one that reaches it.
 func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 	shardCount := roundUpPow2(cfg.shardCount())
 	c := &Cache{
@@ -567,11 +629,15 @@ func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 }
 
 // buildShards sets the one shard slice the mode and the layout call for, and
-// the rejection counters' index over it.
+// the rejection counters' index over it. A fingerprinted cache never gets a
+// compact layout (see Config.wordLayout).
 func (c *Cache) buildShards(fingerprintKeys bool, shardCount int, layout bucketLayout) {
 	windowBuckets := int((c.windowSize + c.precision - 1) / c.precision)
 	narrow := layout.fitsNarrowWords()
 	switch {
+	case !fingerprintKeys && layout.fitsCompactWords():
+		c.compactShards = newCompactShards(shardCount, layout, windowBuckets)
+		c.rejects = rejectsOf(c.compactShards)
 	case fingerprintKeys && narrow:
 		shards := newShards[uint32, fingerprint](shardCount, layout, windowBuckets)
 		c.fingerprinted = &fingerprintedShards{fingerprint: newKeyFingerprinter(), narrow: shards}
@@ -584,8 +650,8 @@ func (c *Cache) buildShards(fingerprintKeys bool, shardCount int, layout bucketL
 		c.narrowShards = newShards[uint32, string](shardCount, layout, windowBuckets)
 		c.rejects = rejectsOf(c.narrowShards)
 	default:
-		c.wideShards = newShards[uint64, string](shardCount, layout, windowBuckets)
-		c.rejects = rejectsOf(c.wideShards)
+		c.wide = &wideShards{shards: newShards[uint64, string](shardCount, layout, windowBuckets)}
+		c.rejects = rejectsOf(c.wide.shards)
 	}
 }
 
@@ -655,11 +721,14 @@ func (c *Cache) Store(epoch int64, keyInHash string) int {
 	}
 	// The pre-lock check above is only a fast reject; the shard re-derives the
 	// cutoff under its lock, where it cannot be stale.
+	if c.compactShards != nil {
+		return c.compactShards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	}
 	if c.narrowShards != nil {
 		return c.narrowShards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
 	}
-	if c.wideShards != nil {
-		return c.wideShards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	if c.wide != nil {
+		return c.wide.shards[c.shardIndex(keyInHash)].store(keyInHash, timestamp, &c.highWater, c.windowSize)
 	}
 	return c.storeFingerprinted(keyInHash, timestamp)
 }
@@ -686,11 +755,14 @@ func (c *Cache) Get(epoch int64, keyInHash string) int {
 		c.rejectsFor(keyInHash).getLate.Add(1)
 		return LateEvent
 	}
+	if c.compactShards != nil {
+		return c.compactShards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
+	}
 	if c.narrowShards != nil {
 		return c.narrowShards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
 	}
-	if c.wideShards != nil {
-		return c.wideShards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
+	if c.wide != nil {
+		return c.wide.shards[c.shardIndex(keyInHash)].count(keyInHash, cutoff)
 	}
 	return c.countFingerprinted(keyInHash, cutoff)
 }
@@ -773,10 +845,13 @@ type Stats struct {
 // does not guarantee.
 func (c *Cache) Stats() Stats {
 	var stats Stats
+	for _, s := range c.compactShards {
+		s.addTo(&stats)
+	}
 	for _, s := range c.narrowShards {
 		s.addTo(&stats)
 	}
-	for _, s := range c.wideShards {
+	for _, s := range c.wide.list() {
 		s.addTo(&stats)
 	}
 	if c.fingerprinted != nil {
@@ -916,10 +991,13 @@ func (c *Cache) runJanitor() {
 
 func (c *Cache) sweep() {
 	cutoff := c.cutoff()
+	for _, s := range c.compactShards {
+		s.sweep(cutoff)
+	}
 	for _, s := range c.narrowShards {
 		s.sweep(cutoff)
 	}
-	for _, s := range c.wideShards {
+	for _, s := range c.wide.list() {
 		s.sweep(cutoff)
 	}
 	if c.fingerprinted != nil {
