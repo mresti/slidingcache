@@ -55,7 +55,7 @@ test-bench: ## Runs benchmarks: serial ones at -cpu=1, parallel ones at -cpu=1,4
 .PHONY: test-bench-stat
 test-bench-stat: ## benchstat summary: serial benches at -cpu=1, parallel ones at -cpu=4, both -count=10 (no go.mod pollution)
 	@serial=$$(mktemp); parallel=$$(mktemp); \
-	go test -run '^$$' -bench '^Benchmark(Store|Get|Sweep|Memory)' -benchmem -count=10 -cpu=1 $(BENCHFLAGS) | tee $$serial; \
+	go test -timeout 30m -run '^$$' -bench '^Benchmark(Store|Get|Sweep|Memory)' -benchmem -count=10 -cpu=1 $(BENCHFLAGS) | tee $$serial; \
 	go test -run '^$$' -bench '^BenchmarkParallel' -benchmem -count=10 -cpu=4 $(BENCHFLAGS) | tee $$parallel; \
 	go run golang.org/x/perf/cmd/benchstat@latest $$serial; \
 	go run golang.org/x/perf/cmd/benchstat@latest $$parallel; \
@@ -77,7 +77,7 @@ test-bench-save: ## Saves post benches + benchstat vs baseline: make test-bench-
 		"$$(go env GOVERSION)" "$$cpu" "$$cores" "$$commit" "$$(date -u +%Y-%m-%dT%H:%MZ)" \
 		> $(BENCHDIR)/$(PR)-serial.txt; \
 	printf '# parallel -cpu=4 | commit %s\n' "$$commit" > $(BENCHDIR)/$(PR)-parallel.txt
-	go test -run '^$$' -bench '^Benchmark(Store|Get|Sweep|Memory)' -benchmem -count=10 -cpu=1 $(BENCHFLAGS) \
+	go test -timeout 30m -run '^$$' -bench '^Benchmark(Store|Get|Sweep|Memory)' -benchmem -count=10 -cpu=1 $(BENCHFLAGS) \
 		>> $(BENCHDIR)/$(PR)-serial.txt
 	go test -run '^$$' -bench '^BenchmarkParallel' -benchmem -count=10 -cpu=4 $(BENCHFLAGS) \
 		>> $(BENCHDIR)/$(PR)-parallel.txt
