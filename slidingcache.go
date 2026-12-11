@@ -24,9 +24,10 @@
 // Events that share a truncated timestamp are counted individually but stored
 // once, as a bucket holding their number, so a key's memory is bounded by
 // WindowSize/Precision buckets regardless of its event rate. A bucket is a
-// single 8-byte word packing the timestamp and the count; how the word splits
-// between the two, and therefore the range of epochs the cache accepts, follows
-// from Config.CountBits.
+// single word packing the timestamp and the count: 4 bytes when the window is
+// short enough, up to 12 days with the default Config.CountBits, and 8 bytes
+// otherwise. How an 8-byte word splits between the two, and therefore the range
+// of epochs the cache accepts whatever the width, follows from CountBits.
 //
 // # Out-of-order and late events
 //
@@ -205,10 +206,10 @@ type Config struct {
 	// compare two unrelated time lines. Setting Clock without MaxFutureSkew is
 	// rejected by New as dead configuration.
 	Clock func() int64
-	// CountBits is the width, in bits, of the per-event count packed into a
-	// bucket word; the remaining 63-CountBits bits hold the bucket timestamp in
-	// seconds. Zero selects the default of 20. Any other value must be between 8
-	// and 24.
+	// CountBits is the width, in bits, of the per-event count packed into an
+	// 8-byte bucket word; the remaining 63-CountBits bits hold the bucket
+	// timestamp in seconds. Zero selects the default of 20. Any other value must
+	// be between 8 and 24.
 	//
 	// The choice trades events per bucket against the range of epochs the cache
 	// accepts:
@@ -237,6 +238,35 @@ type Config struct {
 	// costs memory. A key taking 20,000 events per bucket needs 79 words per
 	// bucket at CountBits=8, about 185 KB over a 300-bucket window, against 2.3 KB
 	// at 16 or 20.
+	//
+	// A key's buckets never span more than the window, so a word needs bits for
+	// the window, not for the epoch. When the window allows it, New stores every
+	// bucket in a 4-byte word holding the low bits of its timestamp and a count,
+	// and each key keeps the rest once, as a 32-bit base for all of its words.
+	// The base is a multiple of 2^(32-CountBits) seconds, which is what lets 32
+	// bits cover the range above. The timestamp takes the fewest bits that tell
+	// apart WindowSize plus that granularity, and the count the bits left, as
+	// long as they are at least 12; any other configuration keeps 8-byte words.
+	// At the default CountBits:
+	//
+	//	WindowSize up to       | count bits | events per 4-byte word before spill
+	//	-----------------------+------------+------------------------------------
+	//	4,097 s (68 minutes)   | 19         | 524,287
+	//	12,289 s (3.4 hours)   | 18         | 262,143
+	//	28,673 s (8 hours)     | 17         | 131,071
+	//	61,441 s (17 hours)    | 16         | 65,535
+	//	126,977 s (35 hours)   | 15         | 32,767
+	//	258,049 s (3 days)     | 14         | 16,383
+	//	520,193 s (6 days)     | 13         | 8,191
+	//	1,044,481 s (12 days)  | 12         | 4,095
+	//
+	// The limit counts seconds whatever the Precision. A wider CountBits makes
+	// the base finer and the limits longer; a CountBits of 12 or less keeps
+	// 8-byte words for any window longer than a second. The width changes
+	// nothing Store, Get and Stats return, nor the range of epochs accepted. A
+	// bucket that outgrows the count of a 4-byte word spills like any other, so
+	// a key taking more than twice that count per bucket uses more memory than
+	// 8-byte words would.
 	CountBits int
 }
 
@@ -306,6 +336,33 @@ func (c Config) countBits() int {
 	return c.CountBits
 }
 
+// bucketLayout returns the layout of the cache's bucket words: 4-byte words
+// when the window fits them, 8-byte words otherwise.
+//
+// A 4-byte word keeps the low offsetBits bits of the timestamp and the count in
+// the remaining 32-offsetBits; the entry's base, a multiple of
+// 2^(32-CountBits) seconds so that it fits 32 bits across the whole epoch
+// range, supplies the rest. offsetBits is the fewest that tell apart every
+// timestamp a key retains: the window, plus the base's granularity, at most
+// 2^offsetBits+1 seconds. The count takes every bit left over, so a short
+// window gets the widest count, and a window that would leave fewer than
+// minNarrowCountBits for it gets 8-byte words. At the default CountBits, a
+// 3-hour window gets 18 count bits, and any WindowSize up to 1,044,481 seconds
+// (12 days) gets 4-byte words, whatever the Precision. A CountBits of 12 gets
+// 4-byte words only for a one-second window, and one below 12 never does: the
+// base's granularity, 2^(32-CountBits) seconds, leaves no 4-byte layout with a
+// count of minNarrowCountBits room for more.
+func (c Config) bucketLayout() bucketLayout {
+	countBits := c.countBits()
+	window := int64(c.WindowSize / time.Second)
+	for wordCountBits := uint(narrowWordBits - 1); wordCountBits >= minNarrowCountBits; wordCountBits-- {
+		if layout := newNarrowLayout(countBits, wordCountBits); window <= layout.maxWindow() {
+			return layout
+		}
+	}
+	return newWideLayout(countBits)
+}
+
 func (c Config) shardCount() int {
 	if c.Shards <= 0 {
 		return defaultShards
@@ -350,6 +407,20 @@ func (c Config) sweepInterval() time.Duration {
 // implements SlidingCache and additionally exposes Close to stop its background
 // janitor. A Cache must be created with New and released with Close.
 type Cache struct {
+	// Cache is exactly two 128-byte halves, split at cacheHalfSize. The first
+	// holds what every Store and Get reads but only New writes: the bucket
+	// arithmetic, the future guard, the layout, and the rejection counters'
+	// index. The second holds highWater, which a Store opening a bucket
+	// rewrites, next to the shard routing.
+	//
+	// The split, not the order within a half, is what BenchmarkParallelStore
+	// measures: with the read-only fields on the line the high-water CAS
+	// invalidates, or rejects among the routing fields, its 4-goroutine Stores
+	// cost 3-4% more. The 256-byte size puts
+	// Cache in the allocator's 256-byte size class, whose objects start on
+	// 256-byte boundaries in practice, so the split falls on a line boundary of
+	// both 64- and 128-byte-line CPUs. The allocator does not promise this; a
+	// misaligned Cache only loses the speedup.
 	precision  int64
 	windowSize int64
 	// bucketDiv is the bucket width expressed in epoch units, precomputed so
@@ -357,28 +428,45 @@ type Cache struct {
 	bucketDiv int64
 	unit      EpochUnit
 
-	// layout is the bucket word layout chosen by Config.CountBits. Store and Get
-	// use it to reject unrepresentable timestamps; the shards hold their own copy
-	// for the packing itself.
 	// maxFutureSkew is Config.MaxFutureSkew in seconds, and zero when the future
 	// guard is disabled. clock is nil exactly when maxFutureSkew is zero; the
 	// guard is the only caller and checks the skew first.
 	maxFutureSkew int64
 	clock         func() int64
 
-	layout    bucketLayout
-	shards    []*shard
-	shardMask uint64
+	// layout is the bucket word layout chosen by Config.bucketLayout. Store and
+	// Get use it to reject unrepresentable timestamps; the shards hold their own
+	// copy for the packing itself.
+	layout bucketLayout
+	// rejects points at the rejection counters of each shard, in shard order,
+	// so the rejection paths reach them without a branch on the word width.
+	rejects []*shardRejects
+
+	sweepEvery time.Duration
+	done       chan struct{}
+	_          [8]byte
+
+	// narrowShards and wideShards are the shards of a Cache whose buckets are
+	// 4-byte and 8-byte words respectively. New sets exactly one of them, as the
+	// layout decides, so an operation takes the same branch every time and every
+	// entry below it is compiled for its width.
+	narrowShards []*shard[uint32]
+	shardMask    uint64
 
 	highWater atomic.Int64
 
 	hash HashFunc
 
-	sweepEvery time.Duration
-	done       chan struct{}
-	closeOnce  sync.Once
-	janitor    sync.WaitGroup
+	wideShards []*shard[uint64]
+
+	closeOnce sync.Once
+	janitor   sync.WaitGroup
+	_         [24]byte
 }
+
+// cacheHalfSize is the offset at which Cache splits its read-only fields from
+// the line highWater shares: a whole 128-byte line, or two 64-byte ones.
+const cacheHalfSize = 128
 
 // HashFunc maps a key to a 64-bit hash used to assign the key to a shard. It
 // must be deterministic for the lifetime of the Cache: the hash quality
@@ -412,8 +500,13 @@ func New(cfg Config, opts ...Option) (*Cache, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+	return newCache(cfg, cfg.bucketLayout(), opts)
+}
+
+// newCache builds a Cache from a validated cfg whose buckets follow layout:
+// cfg.bucketLayout(), or any other layout whose maxWindow fits the window.
+func newCache(cfg Config, layout bucketLayout, opts []Option) (*Cache, error) {
 	shardCount := roundUpPow2(cfg.shardCount())
-	layout := newBucketLayout(cfg.countBits())
 	c := &Cache{
 		precision:  int64(cfg.Precision / time.Second),
 		windowSize: int64(cfg.WindowSize / time.Second),
@@ -424,10 +517,16 @@ func New(cfg Config, opts ...Option) (*Cache, error) {
 		clock:         cfg.futureClock(),
 
 		layout:     layout,
-		shards:     newShards(shardCount, layout),
 		shardMask:  shardMaskOf(shardCount),
 		sweepEvery: cfg.sweepInterval(),
 		done:       make(chan struct{}),
+	}
+	if layout.fitsNarrowWords() {
+		c.narrowShards = newShards[uint32](shardCount, layout)
+		c.rejects = rejectsOf(c.narrowShards)
+	} else {
+		c.wideShards = newShards[uint64](shardCount, layout)
+		c.rejects = rejectsOf(c.wideShards)
 	}
 	c.highWater.Store(noObservedHighWater(c.windowSize))
 	if err := applyOptions(c, opts); err != nil {
@@ -484,7 +583,7 @@ func noObservedHighWater(windowSize int64) int64 {
 func (c *Cache) Store(epoch int64, keyInHash string) int {
 	timestamp := c.bucket(epoch)
 	if !c.layout.inRange(timestamp) {
-		c.shardFor(keyInHash).rejects.outOfRange.Add(1)
+		c.rejectsFor(keyInHash).outOfRange.Add(1)
 		return LateEvent
 	}
 	// Only an event beyond the mark can advance it, so the future guard, and
@@ -492,18 +591,22 @@ func (c *Cache) Store(epoch int64, keyInHash string) int {
 	highWater := c.highWater.Load()
 	if timestamp > highWater {
 		if c.maxFutureSkew > 0 && c.isFuture(timestamp) {
-			c.shardFor(keyInHash).rejects.future.Add(1)
+			c.rejectsFor(keyInHash).future.Add(1)
 			return FutureEvent
 		}
 		highWater = c.advanceHighWater(timestamp, highWater)
 	}
 	if timestamp <= cutoffFor(highWater, c.windowSize) {
-		c.shardFor(keyInHash).rejects.late.Add(1)
+		c.rejectsFor(keyInHash).late.Add(1)
 		return LateEvent
 	}
 	// The pre-lock check above is only a fast reject; the shard re-derives the
 	// cutoff under its lock, where it cannot be stale.
-	return c.shardFor(keyInHash).store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	i := c.shardIndex(keyInHash)
+	if c.narrowShards != nil {
+		return c.narrowShards[i].store(keyInHash, timestamp, &c.highWater, c.windowSize)
+	}
+	return c.wideShards[i].store(keyInHash, timestamp, &c.highWater, c.windowSize)
 }
 
 // Get returns the live count for keyInHash within the sliding window covering
@@ -515,20 +618,24 @@ func (c *Cache) Store(epoch int64, keyInHash string) int {
 func (c *Cache) Get(epoch int64, keyInHash string) int {
 	timestamp := c.bucket(epoch)
 	if !c.layout.inRange(timestamp) {
-		c.shardFor(keyInHash).rejects.getLate.Add(1)
+		c.rejectsFor(keyInHash).getLate.Add(1)
 		return LateEvent
 	}
 	highWater := c.highWater.Load()
 	if timestamp > highWater && c.maxFutureSkew > 0 && c.isFuture(timestamp) {
-		c.shardFor(keyInHash).rejects.getFuture.Add(1)
+		c.rejectsFor(keyInHash).getFuture.Add(1)
 		return FutureEvent
 	}
 	cutoff := cutoffFor(highWater, c.windowSize)
 	if timestamp <= cutoff {
-		c.shardFor(keyInHash).rejects.getLate.Add(1)
+		c.rejectsFor(keyInHash).getLate.Add(1)
 		return LateEvent
 	}
-	return c.shardFor(keyInHash).count(keyInHash, cutoff)
+	i := c.shardIndex(keyInHash)
+	if c.narrowShards != nil {
+		return c.narrowShards[i].count(keyInHash, cutoff)
+	}
+	return c.wideShards[i].count(keyInHash, cutoff)
 }
 
 // HighWater reports the high-water mark, in seconds of bucket timestamp, and
@@ -609,7 +716,10 @@ type Stats struct {
 // does not guarantee.
 func (c *Cache) Stats() Stats {
 	var stats Stats
-	for _, s := range c.shards {
+	for _, s := range c.narrowShards {
+		s.addTo(&stats)
+	}
+	for _, s := range c.wideShards {
 		s.addTo(&stats)
 	}
 	return stats
@@ -707,14 +817,19 @@ func (c *Cache) advanceHighWater(timestamp, current int64) int64 {
 	}
 }
 
-// shardFor selects the shard for key. The default FNV-1a path is kept as an
+// shardIndex selects the shard for key. The default FNV-1a path is kept as an
 // inlinable direct call; a custom hash is only invoked when one was installed
 // via WithHashFunc, so the common case pays no indirect-call cost.
-func (c *Cache) shardFor(key string) *shard {
+func (c *Cache) shardIndex(key string) uint64 {
 	if c.hash == nil {
-		return c.shards[fnv1a(key)&c.shardMask]
+		return fnv1a(key) & c.shardMask
 	}
-	return c.shards[c.hash(key)&c.shardMask]
+	return c.hash(key) & c.shardMask
+}
+
+// rejectsFor returns the rejection counters of the shard that owns key.
+func (c *Cache) rejectsFor(key string) *shardRejects {
+	return c.rejects[c.shardIndex(key)]
 }
 
 func (c *Cache) startJanitor() {
@@ -738,7 +853,10 @@ func (c *Cache) runJanitor() {
 
 func (c *Cache) sweep() {
 	cutoff := c.cutoff()
-	for _, s := range c.shards {
+	for _, s := range c.narrowShards {
+		s.sweep(cutoff)
+	}
+	for _, s := range c.wideShards {
 		s.sweep(cutoff)
 	}
 }
