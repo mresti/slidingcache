@@ -41,16 +41,17 @@ func newFingerprintTestCache(t *testing.T, cfg Config, opts ...Option) *Cache {
 }
 
 // TestFingerprintKeysKeepsOnlyFingerprintedShards checks that the mode swaps
-// the shards at either word width instead of adding to them, so every
-// operation takes one path.
+// the shards at every word width instead of adding to them, so every operation
+// takes one path.
 func TestFingerprintKeysKeepsOnlyFingerprintedShards(t *testing.T) {
 	cases := []struct {
-		name       string
-		cfg        Config
-		wantNarrow bool
+		name  string
+		cfg   Config
+		width string
 	}{
-		{"4-byte words", Config{Precision: time.Second, WindowSize: 3 * time.Hour}, true},
-		{"8-byte words", Config{Precision: time.Second, WindowSize: 300 * time.Second, CountBits: 8}, false},
+		{"compact words", Config{Precision: time.Second, WindowSize: 3 * time.Hour}, "2-byte"},
+		{"4-byte words", Config{Precision: time.Second, WindowSize: 24 * time.Hour}, "4-byte"},
+		{"8-byte words", Config{Precision: time.Second, WindowSize: 300 * time.Second, CountBits: 8}, "8-byte"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,9 +60,11 @@ func TestFingerprintKeysKeepsOnlyFingerprintedShards(t *testing.T) {
 				t.Fatal("a fingerprinting cache also holds shards keyed by the key string")
 			}
 			f := c.fingerprinted
-			if narrow := f.narrow != nil; narrow != tc.wantNarrow || narrow == (f.wide != nil) {
-				t.Fatalf("4-byte shards set = %t, 8-byte shards set = %t, want 4-byte words = %t",
-					narrow, f.wide != nil, tc.wantNarrow)
+			set := map[string]bool{"2-byte": f.compact != nil, "4-byte": f.narrow != nil, "8-byte": f.wide != nil}
+			for width, ok := range set {
+				if ok != (width == tc.width) {
+					t.Fatalf("shards set by width = %v, want only %s", set, tc.width)
+				}
 			}
 			if got := len(c.rejects); got != defaultShards {
 				t.Fatalf("rejection counters of %d shards, want %d", got, defaultShards)
@@ -111,15 +114,34 @@ func storeOwnedCopy(c *Cache, key string) weak.Pointer[byte] {
 
 // TestKeysSharingAFingerprintCountAsOne forces two stored keys and one never
 // stored onto one fingerprint and replays a random sequence against the
-// reference model: each colliding key reads the events of both, which is never
-// less than its own, the other keys keep their exact counts, and Stats counts
-// the colliding keys once.
+// reference model, on every compact layout and on 4-byte words: each colliding
+// key reads the events of both, which is never less than its own, the other
+// keys keep their exact counts, and Stats counts the colliding keys once.
 func TestKeysSharingAFingerprintCountAsOne(t *testing.T) {
+	cfg := Config{
+		Precision:       time.Second,
+		WindowSize:      60 * time.Second,
+		EpochUnit:       EpochInSeconds,
+		FingerprintKeys: true,
+	}
+	for _, layout := range append(compactTestLayouts(cfg), cfg.bucketLayout()) {
+		name := "4-byte"
+		if layout.fitsCompactWords() {
+			name = fmt.Sprintf("compact/blockShift=%d", layout.blockShift())
+		}
+		t.Run(name, func(t *testing.T) {
+			requireCollidingKeysCountAsOne(t, cfg, layout)
+		})
+	}
+}
+
+func requireCollidingKeysCountAsOne(t *testing.T, cfg Config, layout bucketLayout) {
+	t.Helper()
 	const (
-		steps      = 2_000
-		origin     = 1_000_000
-		windowSize = 60
+		steps  = 2_000
+		origin = 1_000_000
 	)
+	windowSize := int64(cfg.WindowSize / time.Second)
 	colliding := []string{"a", "b", "never-stored"}
 	exact := []string{"c", "d"}
 	shared := fingerprint{hi: 1, lo: 2}
@@ -130,8 +152,7 @@ func TestKeysSharingAFingerprintCountAsOne(t *testing.T) {
 		}
 		return seeded(key)
 	}
-	cfg := Config{Precision: time.Second, WindowSize: windowSize * time.Second, EpochUnit: EpochInSeconds}
-	c := newFingerprintTestCache(t, cfg, withFingerprint(collide))
+	c := newTestCacheWithLayout(t, cfg, layout, withFingerprint(collide))
 	model := newWindowModel(1, windowSize, c.layout)
 	merged := func() int { return model.count(colliding[0]) + model.count(colliding[1]) }
 
@@ -219,7 +240,7 @@ func TestFingerprintKeysSweepsAndCompacts(t *testing.T) {
 	for k := range keys {
 		c.Store(1000, fmt.Sprintf("key-%d", k))
 	}
-	shard := c.fingerprinted.narrow[0]
+	shard := c.fingerprinted.compact[0] // a 10s window gets compact words.
 	if got := c.Stats().Keys; got != keys {
 		t.Fatalf("Keys = %d, want %d", got, keys)
 	}

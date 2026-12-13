@@ -26,15 +26,37 @@ func newKeyFingerprinter() fingerprintFunc {
 
 // fingerprintedShards is the state of a Cache built with
 // Config.FingerprintKeys: its fingerprint function and its shards, of which New
-// sets exactly one slice, as the layout decides. It lives behind a single
-// pointer so that Cache keeps its size and layout whatever the mode.
+// sets exactly one slice, as the layout decides: compact 2-byte, 4-byte or
+// 8-byte words, as for keys held as strings. It lives behind a single pointer
+// so that Cache keeps its size and layout whatever the mode.
 type fingerprintedShards struct {
 	fingerprint fingerprintFunc
+	compact     []*compactFingerprintShard
 	narrow      []*shard[uint32, fingerprint]
 	wide        []*shard[uint64, fingerprint]
 }
 
+// newFingerprintedShards returns the fingerprinted shards of layout and the
+// rejection counters' index over them.
+func newFingerprintedShards(count int, layout bucketLayout, windowBuckets int) (*fingerprintedShards, []*shardRejects) {
+	f := &fingerprintedShards{fingerprint: newKeyFingerprinter()}
+	switch {
+	case layout.fitsCompactWords():
+		f.compact = newCompactFingerprintShards(count, layout, windowBuckets)
+		return f, rejectsOf(f.compact)
+	case layout.fitsNarrowWords():
+		f.narrow = newShards[uint32, fingerprint](count, layout, windowBuckets)
+		return f, rejectsOf(f.narrow)
+	default:
+		f.wide = newShards[uint64, fingerprint](count, layout, windowBuckets)
+		return f, rejectsOf(f.wide)
+	}
+}
+
 func (f *fingerprintedShards) addTo(stats *Stats) {
+	for _, s := range f.compact {
+		s.addTo(stats)
+	}
 	for _, s := range f.narrow {
 		s.addTo(stats)
 	}
@@ -44,6 +66,9 @@ func (f *fingerprintedShards) addTo(stats *Stats) {
 }
 
 func (f *fingerprintedShards) sweep(cutoff int64) {
+	for _, s := range f.compact {
+		s.sweep(cutoff)
+	}
 	for _, s := range f.narrow {
 		s.sweep(cutoff)
 	}
@@ -68,6 +93,9 @@ func (c *Cache) fingerprintRoute(key string) (fingerprint, uint64) {
 func (c *Cache) storeFingerprinted(key string, timestamp int64) int {
 	fp, i := c.fingerprintRoute(key)
 	f := c.fingerprinted
+	if f.compact != nil {
+		return f.compact[i].store(fp, timestamp, &c.highWater, c.windowSize)
+	}
 	if f.narrow != nil {
 		return f.narrow[i].store(fp, timestamp, &c.highWater, c.windowSize)
 	}
@@ -77,6 +105,9 @@ func (c *Cache) storeFingerprinted(key string, timestamp int64) int {
 func (c *Cache) countFingerprinted(key string, cutoff int64) int {
 	fp, i := c.fingerprintRoute(key)
 	f := c.fingerprinted
+	if f.compact != nil {
+		return f.compact[i].count(fp, cutoff)
+	}
 	if f.narrow != nil {
 		return f.narrow[i].count(fp, cutoff)
 	}
