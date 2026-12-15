@@ -2091,14 +2091,12 @@ func TestHighWaterUnderConcurrentStores(t *testing.T) {
 	c := newTestCache(t, Config{Precision: time.Second, WindowSize: 3600 * time.Second, EpochUnit: EpochInSeconds})
 
 	var wg sync.WaitGroup
-	for w := range writers {
-		wg.Add(1)
-		go func(writer int) {
-			defer wg.Done()
+	for writer := range writers {
+		wg.Go(func() {
 			for i := range storesPerWriter {
 				c.Store(baseEpoch+int64(writer*storesPerWriter+i), fmt.Sprintf("key-%d", writer))
 			}
-		}(w)
+		})
 	}
 	wg.Wait()
 
@@ -2289,16 +2287,14 @@ func TestStatsAccountsForEveryCallUnderConcurrency(t *testing.T) {
 	})
 
 	var wg sync.WaitGroup
-	for w := range workers {
-		wg.Add(1)
-		go func(worker int) {
-			defer wg.Done()
+	for worker := range workers {
+		wg.Go(func() {
 			key := fmt.Sprintf("key-%d", worker)
 			for i := range opsPerWorker {
 				c.Store(mixedEpoch(baseEpoch, worker, i), key)
 				c.Get(mixedEpoch(baseEpoch, worker, i), key)
 			}
-		}(w)
+		})
 	}
 	wg.Wait()
 

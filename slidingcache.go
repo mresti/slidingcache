@@ -963,12 +963,10 @@ func (c *Cache) rejectsFor(key string) *shardRejects {
 }
 
 func (c *Cache) startJanitor() {
-	c.janitor.Add(1)
-	go c.runJanitor()
+	c.janitor.Go(c.runJanitor)
 }
 
 func (c *Cache) runJanitor() {
-	defer c.janitor.Done()
 	ticker := time.NewTicker(c.sweepEvery)
 	defer ticker.Stop()
 	for {
