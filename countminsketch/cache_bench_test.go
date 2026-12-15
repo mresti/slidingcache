@@ -87,7 +87,7 @@ func newSketchBenchCache(b *testing.B, cfg Config) *Cache {
 
 // forEachImpl runs body once per implementation, as the innermost
 // sub-benchmark, on a cache built from cfg for every run, outside the timed
-// region; body resets the timer after its own setup.
+// region; body's b.Loop resets the timer after its own setup.
 func forEachImpl(b *testing.B, cfg slidingcache.Config, body func(b *testing.B, c slidingcache.SlidingCache)) {
 	b.Helper()
 	for _, impl := range benchImpls {
@@ -98,9 +98,10 @@ func forEachImpl(b *testing.B, cfg slidingcache.Config, body func(b *testing.B, 
 func BenchmarkStoreSingleKey(b *testing.B) {
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		i := 0
+		for b.Loop() {
 			c.Store(int64(i), "single")
+			i++
 		}
 	})
 }
@@ -110,9 +111,10 @@ func BenchmarkStoreManyKeys(b *testing.B) {
 	keySet := makeKeys(keys)
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		i := 0
+		for b.Loop() {
 			c.Store(int64(i), keySet[i%keys])
+			i++
 		}
 	})
 }
@@ -121,8 +123,7 @@ func BenchmarkGetHit(b *testing.B) {
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		c.Store(1000, "present")
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			c.Get(1000, "present")
 		}
 	})
@@ -131,8 +132,7 @@ func BenchmarkGetHit(b *testing.B) {
 func BenchmarkGetMiss(b *testing.B) {
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			c.Get(1000, "absent")
 		}
 	})
@@ -144,9 +144,10 @@ func BenchmarkStoreSteadyState(b *testing.B) {
 		b.Run(fmt.Sprintf("keys=%d", keys), func(b *testing.B) {
 			forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				i := 0
+				for b.Loop() {
 					c.Store(int64(i), keySet[i%keys])
+					i++
 				}
 			})
 		})
@@ -157,8 +158,7 @@ func BenchmarkStoreLateReject(b *testing.B) {
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		c.Store(1_000_000, "high-water")
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			c.Store(0, "late")
 		}
 	})
@@ -173,9 +173,10 @@ func BenchmarkGetHitManyKeys(b *testing.B) {
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		populate(c, keySet)
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		i := 0
+		for b.Loop() {
 			c.Get(liveEpoch, keySet[i%keys])
+			i++
 		}
 	})
 }
@@ -229,10 +230,11 @@ func BenchmarkStoreOutOfOrder(b *testing.B) {
 	jitter := makeJitter(1024)
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		i := 0
+		for b.Loop() {
 			epoch := int64(i) - jitter[i%len(jitter)]
 			c.Store(epoch, "hot")
+			i++
 		}
 	})
 }
@@ -277,8 +279,7 @@ func BenchmarkStoreHotKeySameBucket(b *testing.B) {
 	const epoch = 1_000_000
 	forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for range b.N {
+		for b.Loop() {
 			c.Store(epoch, "hot")
 		}
 	})
@@ -291,9 +292,10 @@ func BenchmarkStoreMediumCardinalitySameBucket(b *testing.B) {
 		b.Run(fmt.Sprintf("keys=%d", keys), func(b *testing.B) {
 			forEachImpl(b, benchConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := range b.N {
+				i := 0
+				for b.Loop() {
 					c.Store(epoch, keySet[i%keys])
+					i++
 				}
 			})
 		})
@@ -313,9 +315,10 @@ func BenchmarkStoreHotKeyNanos(b *testing.B) {
 	}
 	forEachImpl(b, cfg, func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := range b.N {
+		i := 0
+		for b.Loop() {
 			c.Store(baseEpoch+int64(i)*nanosPerEvent, "hot")
+			i++
 		}
 	})
 }
@@ -337,8 +340,7 @@ func BenchmarkStoreFutureReject(b *testing.B) {
 	cfg.Clock = func() int64 { return now }
 	forEachImpl(b, cfg, func(b *testing.B, c slidingcache.SlidingCache) {
 		b.ReportAllocs()
-		b.ResetTimer()
-		for range b.N {
+		for b.Loop() {
 			c.Store(now+3600, "future")
 		}
 	})
@@ -356,9 +358,10 @@ func BenchmarkStoreAdvancingHighWater(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			forEachImpl(b, tc.cfg, func(b *testing.B, c slidingcache.SlidingCache) {
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := range b.N {
+				i := 0
+				for b.Loop() {
 					c.Store(int64(i), "advancing")
+					i++
 				}
 			})
 		})
@@ -371,9 +374,10 @@ func BenchmarkStoreSteadyStateWithSkew(b *testing.B) {
 	b.Run(fmt.Sprintf("keys=%d", keys), func(b *testing.B) {
 		forEachImpl(b, benchFutureConfig(), func(b *testing.B, c slidingcache.SlidingCache) {
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				c.Store(int64(i), keySet[i%keys])
+				i++
 			}
 		})
 	})
@@ -410,9 +414,10 @@ func BenchmarkStoreDense(b *testing.B) {
 	forEachImpl(b, cfg, func(b *testing.B, c slidingcache.SlidingCache) {
 		start := prewarmDense(c, keySet, bucketsOf(cfg))
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := start; i < start+b.N; i++ {
+		i := start
+		for b.Loop() {
 			c.Store(int64(i/eventsPerDenseBucket), keySet[i%keys])
+			i++
 		}
 	})
 }
@@ -442,9 +447,10 @@ func BenchmarkStoreDensity(b *testing.B) {
 				warmup := min(bucketsOf(cfg)*events, maxDensityWarmup)
 				start := prewarmAtDensity(c, keySet, warmup, events)
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := start; i < start+b.N; i++ {
+				i := start
+				for b.Loop() {
 					c.Store(int64(i/events), keySet[i%keys])
+					i++
 				}
 			})
 		})
@@ -502,9 +508,10 @@ func BenchmarkStoreWindowBuckets(b *testing.B) {
 				}
 				runtime.GC()
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := warm; i < warm+b.N; i++ {
+				i := warm
+				for b.Loop() {
 					c.Store(int64(i/density.events), keySet[i%keys])
+					i++
 				}
 			})
 		}
@@ -547,8 +554,7 @@ func BenchmarkStoreHighWaterJump(b *testing.B) {
 			highWater := int64(base + buckets - 1)
 			runtime.GC()
 			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
+			for b.Loop() {
 				previous := highWater
 				highWater += jump.buckets
 				c.Store(highWater, "hot")
@@ -574,8 +580,7 @@ func BenchmarkMemoryFootprint(b *testing.B) {
 		const keys = 100_000
 		keySet := makeKeys(keys)
 		b.ReportAllocs()
-		b.ResetTimer()
-		for range b.N {
+		for b.Loop() {
 			heap := heapGrowth(func() (slidingcache.SlidingCache, func()) {
 				c, err := slidingcache.New(benchConfig())
 				if err != nil {
@@ -597,8 +602,7 @@ func BenchmarkMemoryFootprint(b *testing.B) {
 			b.Run(fmt.Sprintf("keys=%d", keys), func(b *testing.B) {
 				keySet := makeKeys(keys)
 				b.ReportAllocs()
-				b.ResetTimer()
-				for range b.N {
+				for b.Loop() {
 					heap := heapGrowth(func() (slidingcache.SlidingCache, func()) {
 						c, err := New(cfg)
 						if err != nil {
@@ -660,8 +664,7 @@ func BenchmarkStats(b *testing.B) {
 	c := newSketchBenchCache(b, sketchConfigOf(benchConfigShards(shards)))
 	populate(c, makeKeys(keys))
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		statsSink = c.Stats()
 	}
 }

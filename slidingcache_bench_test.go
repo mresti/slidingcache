@@ -51,9 +51,10 @@ func newBenchCache(b *testing.B, cfg Config) *Cache {
 func BenchmarkStoreSingleKey(b *testing.B) {
 	c := benchCache(b)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	i := 0
+	for b.Loop() {
 		c.Store(int64(i), "single")
+		i++
 	}
 }
 
@@ -62,9 +63,10 @@ func BenchmarkStoreManyKeys(b *testing.B) {
 	const keys = 100_000
 	keySet := makeKeys(keys)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	i := 0
+	for b.Loop() {
 		c.Store(int64(i), keySet[i%keys])
+		i++
 	}
 }
 
@@ -74,8 +76,7 @@ func BenchmarkGetHit(b *testing.B) {
 	c := benchCache(b)
 	c.Store(1000, "present")
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		c.Get(1000, "present")
 	}
 }
@@ -86,8 +87,7 @@ func BenchmarkGetHit(b *testing.B) {
 func BenchmarkGetMiss(b *testing.B) {
 	c := benchCache(b)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		c.Get(1000, "absent")
 	}
 }
@@ -103,9 +103,10 @@ func BenchmarkStoreSteadyState(b *testing.B) {
 			c := benchCache(b)
 			keySet := makeKeys(keys)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				c.Store(int64(i), keySet[i%keys])
+				i++
 			}
 		})
 	}
@@ -118,8 +119,7 @@ func BenchmarkStoreLateReject(b *testing.B) {
 	c := benchCache(b)
 	c.Store(1_000_000, "high-water") // advance HW so epoch-0 stores are always late.
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		c.Store(0, "late")
 	}
 }
@@ -137,9 +137,10 @@ func BenchmarkGetHitManyKeys(b *testing.B) {
 	keySet := makeKeys(keys)
 	populate(c, keySet)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	i := 0
+	for b.Loop() {
 		c.Get(liveEpoch, keySet[i%keys])
+		i++
 	}
 }
 
@@ -205,10 +206,11 @@ func BenchmarkStoreOutOfOrder(b *testing.B) {
 	jitter := makeJitter(1024)
 	c := benchCache(b)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	i := 0
+	for b.Loop() {
 		epoch := int64(i) - jitter[i%len(jitter)]
 		c.Store(epoch, "hot")
+		i++
 	}
 }
 
@@ -223,8 +225,7 @@ func BenchmarkSweep(b *testing.B) {
 			c := benchCache(b)
 			populate(c, makeKeys(keys))
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for b.Loop() {
 				c.sweep()
 			}
 		})
@@ -280,8 +281,7 @@ func BenchmarkMemoryFootprint(b *testing.B) {
 	keySet := makeKeys(keys)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		runtime.GC()
 		var before runtime.MemStats
 		runtime.ReadMemStats(&before)
@@ -369,7 +369,7 @@ func BenchmarkMemoryWorkload(b *testing.B) {
 			name += "/fingerprint"
 		}
 		b.Run(name, func(b *testing.B) {
-			for range b.N {
+			for b.Loop() {
 				measureMemoryWorkload(b, w)
 			}
 			b.ReportMetric(0, "ns/op")
@@ -473,7 +473,7 @@ func BenchmarkMemoryWorkloadSliding(b *testing.B) {
 			name += "/fingerprint"
 		}
 		b.Run(name, func(b *testing.B) {
-			for range b.N {
+			for b.Loop() {
 				measureSlidingWorkload(b, w)
 			}
 			b.ReportMetric(0, "ns/op")
@@ -626,7 +626,7 @@ func BenchmarkMemoryWorkloadCounts(b *testing.B) {
 				name += "/fingerprint"
 			}
 			b.Run(name, func(b *testing.B) {
-				for range b.N {
+				for b.Loop() {
 					measureCountedWorkload(b, w)
 				}
 				b.ReportMetric(0, "ns/op")
@@ -726,9 +726,10 @@ func storeSlidingKeys(b *testing.B, buckets, ooo int, maxLag int64) {
 	before := c.Stats()
 	runtime.GC()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := warm; i < warm+b.N; i++ {
+	i := warm
+	for b.Loop() {
 		c.Store(epoch(i), keySet[i%keys])
+		i++
 	}
 	b.StopTimer()
 	b.ReportMetric(float64(c.Stats().Late-before.Late)/float64(b.N), "late/op")
@@ -810,8 +811,7 @@ func BenchmarkStoreHotKeySameBucket(b *testing.B) {
 	const epoch = 1_000_000
 	c := benchCache(b)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		c.Store(epoch, "hot")
 	}
 }
@@ -828,9 +828,10 @@ func BenchmarkStoreMediumCardinalitySameBucket(b *testing.B) {
 			c := benchCache(b)
 			keySet := makeKeys(keys)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := range b.N {
+			i := 0
+			for b.Loop() {
 				c.Store(epoch, keySet[i%keys])
+				i++
 			}
 		})
 	}
@@ -870,9 +871,10 @@ func storeHotKeyNanos(b *testing.B, window time.Duration) {
 		SweepInterval: time.Hour, // keep the janitor out of the measurement.
 	})
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := range b.N {
+	i := 0
+	for b.Loop() {
 		c.Store(baseEpoch+int64(i)*nanosPerEvent, "hot")
+		i++
 	}
 }
 
@@ -894,9 +896,10 @@ func BenchmarkPruneCopyThreshold(b *testing.B) {
 			})
 			keySet := makeKeys(keys)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := range b.N {
+			i := 0
+			for b.Loop() {
 				c.Store(int64(i/keys), keySet[i%keys])
+				i++
 			}
 		})
 	}
@@ -913,8 +916,7 @@ func BenchmarkHighWater(b *testing.B) {
 	c := benchCache(b)
 	c.Store(1_700_000_000, "hot")
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		highWaterSink, _ = c.HighWater()
 	}
 }
@@ -936,8 +938,7 @@ func BenchmarkStats(b *testing.B) {
 	c := benchCacheShards(b, shards)
 	populate(c, makeKeys(keys))
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		statsSink = c.Stats()
 	}
 }
@@ -963,8 +964,7 @@ func BenchmarkStoreFutureReject(b *testing.B) {
 	cfg.Clock = func() int64 { return now }
 	c := newBenchCache(b, cfg)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		c.Store(now+3600, "future")
 	}
 }
@@ -985,9 +985,10 @@ func BenchmarkStoreAdvancingHighWater(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			c := newBenchCache(b, tc.cfg)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := range b.N {
+			i := 0
+			for b.Loop() {
 				c.Store(int64(i), "advancing")
+				i++
 			}
 		})
 	}
@@ -1002,9 +1003,10 @@ func BenchmarkStoreSteadyStateWithSkew(b *testing.B) {
 			c := newBenchCache(b, benchFutureConfig())
 			keySet := makeKeys(keys)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				c.Store(int64(i), keySet[i%keys])
+				i++
 			}
 		})
 	}
@@ -1028,9 +1030,10 @@ func BenchmarkStoreFingerprint(b *testing.B) {
 					keySet = makeOwnedKeys(keys, keyLen)
 				}
 				b.ReportAllocs()
-				b.ResetTimer()
-				for i := 0; i < b.N; i++ {
+				i := 0
+				for b.Loop() {
 					c.Store(int64(i), keySet[i%keys])
+					i++
 				}
 			})
 		}
@@ -1047,9 +1050,10 @@ func BenchmarkStoreFingerprint(b *testing.B) {
 				FingerprintKeys: fingerprint,
 			})
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := range b.N {
+			i := 0
+			for b.Loop() {
 				c.Store(baseEpoch+int64(i)*nanosPerEvent, "hot")
+				i++
 			}
 		})
 	}
@@ -1068,9 +1072,10 @@ func BenchmarkGetFingerprint(b *testing.B) {
 			keySet := makeKeys(keys)
 			populate(c, keySet)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				c.Get(liveEpoch, keySet[i%keys])
+				i++
 			}
 		})
 	}
