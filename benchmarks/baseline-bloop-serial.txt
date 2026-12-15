@@ -1,0 +1,747 @@
+# go go1.27.5 | Apple M2 | 8 cores | commit 7a20e3c (test/bench-b-loop) | 2026-12-15T23:13Z | load { 3.22 4.62 3.68 }
+goos: darwin
+goarch: arm64
+pkg: github.com/mresti/slidingcache
+cpu: Apple M2
+BenchmarkStoreSingleKey                   	44694967	        26.53 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46592292	        26.00 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	47397108	        25.94 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46439104	        25.87 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46608577	        25.82 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	47207929	        25.81 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46907523	        25.82 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	47343813	        25.82 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46853569	        25.88 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey                   	46829421	        25.74 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36111013	        33.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36035998	        33.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36042301	        33.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36055923	        33.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36032004	        33.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36049314	        33.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	35954374	        33.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	35966523	        33.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36213067	        33.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys                    	36111104	        33.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	74758203	        16.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	71835498	        16.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	73334504	        16.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	74855163	        16.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	73856570	        16.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	74106282	        16.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	74212650	        16.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	73951204	        16.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	74501958	        16.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit                           	73935444	        16.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	80760037	        14.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	80661873	        14.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81470775	        14.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81542972	        14.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81195835	        14.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81231787	        14.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81665985	        14.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81476997	        14.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81205676	        14.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss                          	81010377	        14.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21118780	        56.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	20768596	        57.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21020286	        57.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21009782	        57.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21145063	        56.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	20756905	        57.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21088009	        56.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21234646	        56.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21006778	        57.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000       	21238874	        56.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40662802	        29.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40528444	        29.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40341332	        29.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40821996	        29.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40540940	        29.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40659474	        29.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40979000	        28.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40694174	        29.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40829577	        28.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=10000      	40743454	        29.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35496916	        33.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35508042	        33.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35530207	        33.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35442518	        33.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35419203	        33.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35473756	        33.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35213443	        33.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35428507	        33.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35418073	        33.79 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000     	35485773	        33.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	162820641	         7.370 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	162820143	         7.368 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163167922	         7.355 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163081708	         7.359 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163173618	         7.356 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163298372	         7.355 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	162975847	         7.360 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163020525	         7.356 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163260955	         7.358 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject                  	163001739	         7.362 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	39261982	        28.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42014415	        28.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42161847	        28.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42109880	        28.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42421875	        28.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42415378	        28.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42023673	        28.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42309822	        28.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42270327	        28.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys                   	42380613	        28.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	19405948	        58.83 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20074274	        58.31 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	19919560	        58.91 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20019782	        58.15 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	19867275	        58.99 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20695378	        56.37 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20582188	        56.87 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20627580	        55.98 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20231253	        58.34 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder                  	20730535	        57.12 ns/op	       5 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13180	     91817 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   12907	     92758 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13048	     91938 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13064	     91757 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13140	     91285 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13161	     91175 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13124	     91432 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13146	     91269 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13106	     91551 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=10000                 	   13048	     91968 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1305	    903710 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1324	    897077 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1328	    897123 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1327	    901861 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1318	    904651 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1322	    902342 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1323	    904593 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1323	    905712 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1326	    905187 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSweep/keys=100000                	    1321	    905743 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMemoryFootprint                  	      16	  62970776 ns/op	        98.99 bytes/key	18190076 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62836553 ns/op	        98.99 bytes/key	18190080 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62722398 ns/op	        98.99 bytes/key	18190077 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62836690 ns/op	        98.99 bytes/key	18190080 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62906613 ns/op	        98.99 bytes/key	18190075 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62937248 ns/op	        98.99 bytes/key	18190079 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62905363 ns/op	        98.99 bytes/key	18190079 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62751854 ns/op	        98.99 bytes/key	18190080 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62861336 ns/op	        98.99 bytes/key	18190084 B/op	  500792 allocs/op
+BenchmarkMemoryFootprint                  	      18	  62778377 ns/op	        98.99 bytes/key	18190077 B/op	  500792 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      40	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      43	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      43	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      40	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      44	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      42	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      44	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      42	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      43	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36         	      43	       109.9 alloc-B/key	       123.0 live-B/key	17395772 B/op	  300794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595784 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595788 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595788 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595790 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595787 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595787 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595788 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595793 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595792 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36        	      10	       181.9 alloc-B/key	       147.0 live-B/key	24595787 B/op	  600794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395848 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395848 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395837 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395848 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395826 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395832 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395832 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395837 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69395842 B/op	 1100794 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=60/keylen=36        	       3	       629.9 alloc-B/key	       259.0 live-B/key	69414082 B/op	 1100796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996024 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996008 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996008 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550995992 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550995992 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550995992 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550995992 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996008 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996008 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36       	       1	      5446 alloc-B/key	      1395 live-B/key	550996024 B/op	 1900796 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165293 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165288 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165282 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165282 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165266 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165282 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165288 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165282 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165272 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36       	       3	    112101 alloc-B/key	     24709 live-B/key	112165282 B/op	   30194 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      51	       109.9 alloc-B/key	        90.99 live-B/key	14195716 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14195713 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      52	       109.9 alloc-B/key	        90.99 live-B/key	14195717 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14195715 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14195716 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      51	       109.9 alloc-B/key	        90.99 live-B/key	14196788 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14195715 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      54	       109.9 alloc-B/key	        90.99 live-B/key	14195715 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14196710 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16         	      55	       109.9 alloc-B/key	        90.99 live-B/key	14195715 B/op	  300793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395729 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395731 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395732 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395730 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395729 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395728 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395727 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395731 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395728 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16        	      15	       181.9 alloc-B/key	       115.0 live-B/key	21395727 B/op	  600793 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      49	       109.9 alloc-B/key	        74.99 live-B/key	17395869 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      52	       109.9 alloc-B/key	        74.99 live-B/key	17395869 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      52	       109.9 alloc-B/key	        74.99 live-B/key	17395869 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      50	       109.9 alloc-B/key	        74.99 live-B/key	17396963 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      52	       109.9 alloc-B/key	        74.99 live-B/key	17395867 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      50	       109.9 alloc-B/key	        74.99 live-B/key	17396964 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      50	       109.9 alloc-B/key	        74.99 live-B/key	17395867 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      51	       109.9 alloc-B/key	        74.99 live-B/key	17395869 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      52	       109.9 alloc-B/key	        74.99 live-B/key	17395869 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=36/fingerprint         	      51	       109.9 alloc-B/key	        74.99 live-B/key	17395867 B/op	  300796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595883 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595880 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595883 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595881 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595879 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595879 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595880 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595879 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595882 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=36/fingerprint        	      15	       181.9 alloc-B/key	        98.99 live-B/key	24595881 B/op	  600796 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996096 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996096 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996128 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996144 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=600/keylen=36/fingerprint       	       1	      5446 alloc-B/key	      1347 live-B/key	550996112 B/op	 1900798 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112097 alloc-B/key	     24660 live-B/key	112167972 B/op	   30198 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112097 alloc-B/key	     24660 live-B/key	112167116 B/op	   30197 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112108 alloc-B/key	     24665 live-B/key	112171484 B/op	   30200 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112108 alloc-B/key	     24665 live-B/key	112169732 B/op	   30199 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112104 alloc-B/key	     24663 live-B/key	112167976 B/op	   30198 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112104 alloc-B/key	     24663 live-B/key	112170600 B/op	   30199 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112097 alloc-B/key	     24660 live-B/key	112167112 B/op	   30197 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112111 alloc-B/key	     24667 live-B/key	112167996 B/op	   30198 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112104 alloc-B/key	     24663 live-B/key	112164484 B/op	   30196 allocs/op
+BenchmarkMemoryWorkload/keys=1000/buckets=10800/keylen=36/fingerprint       	       4	    112097 alloc-B/key	     24660 live-B/key	112163628 B/op	   30195 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      57	       109.9 alloc-B/key	        74.99 live-B/key	14195819 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      62	       109.9 alloc-B/key	        74.99 live-B/key	14195818 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14195818 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14196716 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14196717 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      62	       109.9 alloc-B/key	        74.99 live-B/key	14195820 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14195820 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14195819 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14195819 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=1/keylen=16/fingerprint         	      61	       109.9 alloc-B/key	        74.99 live-B/key	14195819 B/op	  300795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395835 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395832 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395831 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21399251 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395833 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395832 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395833 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395833 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21395833 B/op	  600795 allocs/op
+BenchmarkMemoryWorkload/keys=100000/buckets=10/keylen=16/fingerprint        	      16	       181.9 alloc-B/key	        98.99 live-B/key	21399253 B/op	  600795 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=1000/live=10800                         	       1	     24709 live-B/key	    172032 slide-alloc-B/key	284197352 B/op	   37196 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600                          	       1	      1660 live-B/key	      6144 slide-alloc-B/key	233435624 B/op	  460380 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=60                          	       1	       307.0 live-B/key	         0 slide-alloc-B/key	86836472 B/op	 1127484 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272148 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272142 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272148 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272148 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272145 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272142 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272142 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272142 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272145 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=100000/live=10                          	       5	       163.0 live-B/key	         0 slide-alloc-B/key	29272145 B/op	  695642 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadSliding/keys=20000/live=600/fingerprint              	       1	      1612 live-B/key	      6144 slide-alloc-B/key	233435728 B/op	  460382 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst                     	       2	    620450 events/key	      2253 live-B/key	  337992 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak                      	      12	     61381 events/key	      1677 live-B/key	  243192 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid                   	       1	    654981 events/key	      3597 live-B/key	  553128 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst                    	       1	   2068278 events/key	      6413 live-B/key	 1015208 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak                     	       4	    206377 events/key	      4685 live-B/key	  729624 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid                  	       1	   2183036 events/key	     10445 live-B/key	 1664168 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot                      	       1	  44574716 events/key	     70040 live-B/key	  391168 B/op	      81 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2197 live-B/key	  337576 B/op	     858 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337680 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2197 live-B/key	  337680 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337992 B/op	     860 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2192 live-B/key	  337680 B/op	     859 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337992 B/op	     860 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2197 live-B/key	  337576 B/op	     858 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337888 B/op	     860 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337888 B/op	     860 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/worst/fingerprint         	       2	    620450 events/key	      2202 live-B/key	  337888 B/op	     860 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243021 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243058 B/op	     829 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1616 live-B/key	  243058 B/op	     829 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243058 B/op	     829 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1621 live-B/key	  243019 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1631 live-B/key	  243058 B/op	     829 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243032 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243045 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1610 live-B/key	  242980 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/peak/fingerprint          	      16	     61381 events/key	      1626 live-B/key	  243045 B/op	     828 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3541 live-B/key	  552824 B/op	     949 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3546 live-B/key	  553032 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3546 live-B/key	  552824 B/op	     949 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3551 live-B/key	  552928 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3541 live-B/key	  552824 B/op	     949 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3551 live-B/key	  553032 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3541 live-B/key	  552824 B/op	     949 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3546 live-B/key	  553032 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3546 live-B/key	  552928 B/op	     950 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=600/coldmid/fingerprint       	       2	    654981 events/key	      3541 live-B/key	  552824 B/op	     949 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6362 live-B/key	 1015104 B/op	    1021 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6362 live-B/key	 1015104 B/op	    1021 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6367 live-B/key	 1015312 B/op	    1022 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6362 live-B/key	 1015104 B/op	    1021 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/worst/fingerprint        	       1	   2068278 events/key	      6357 live-B/key	 1014896 B/op	    1020 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4634 live-B/key	  729593 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4634 live-B/key	  729468 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4629 live-B/key	  729427 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4634 live-B/key	  729552 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4639 live-B/key	  729468 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4634 live-B/key	  729427 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4639 live-B/key	  729385 B/op	     988 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4639 live-B/key	  729593 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4629 live-B/key	  729427 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/peak/fingerprint         	       5	    206377 events/key	      4634 live-B/key	  729427 B/op	     989 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10389 live-B/key	 1663856 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10399 live-B/key	 1664272 B/op	    1112 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10394 live-B/key	 1664064 B/op	    1111 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10399 live-B/key	 1664272 B/op	    1112 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10399 live-B/key	 1664272 B/op	    1112 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10399 live-B/key	 1664272 B/op	    1112 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10399 live-B/key	 1664272 B/op	    1112 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10389 live-B/key	 1663856 B/op	    1110 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10394 live-B/key	 1664064 B/op	    1111 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=40/buckets=2000/coldmid/fingerprint      	       1	   2183036 events/key	     10394 live-B/key	 1664064 B/op	    1111 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkMemoryWorkloadCounts/keys=1/buckets=10800/hot/fingerprint          	       1	  44574716 events/key	     70096 live-B/key	  391272 B/op	      83 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	35828114	        33.22 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36710719	        33.07 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36634789	        33.12 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	37667246	        33.07 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36152018	        33.30 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36487795	        33.09 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36851971	        32.65 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36607548	        33.06 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	37111726	        32.56 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=0%/lag=0                          	36357392	        33.45 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19608015	        60.70 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	20051786	        60.55 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19780911	        60.79 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19486437	        61.37 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19825916	        61.02 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19648791	        61.30 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19937956	        60.81 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19628823	        61.33 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19780993	        60.93 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=600                       	19733528	        61.18 ns/op	         0 late/op	       9 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18832896	        64.12 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18760246	        64.81 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18488452	        65.04 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18768120	        64.62 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18643237	        64.76 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18633973	        64.65 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18538651	        64.76 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18693918	        64.71 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18841003	        64.43 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=600/ooo=30%/lag=5400                      	18673009	        64.63 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37063728	        31.80 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37502343	        32.50 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	39091713	        32.00 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37657642	        32.61 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	38273644	        32.08 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37159131	        32.89 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	38921443	        32.06 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37869822	        32.22 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	37957516	        32.22 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=0%/lag=0                         	36948229	        32.93 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	20225202	        58.85 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	20108263	        60.07 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	20000318	        60.45 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	19485435	        60.60 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	19462075	        60.00 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	19983637	        60.83 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	19889020	        59.54 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	20059886	        59.87 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	19689399	        60.47 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=600                      	20138140	        59.57 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18672804	        64.26 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18791276	        64.70 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18688992	        64.64 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18480219	        65.04 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18534464	        64.75 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18452690	        65.41 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18480326	        65.20 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18565719	        65.22 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18593420	        64.99 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=2000/ooo=30%/lag=5400                     	18459420	        64.94 ns/op	         0 late/op	       8 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	35809093	        33.74 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	34519459	        34.88 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	35821296	        33.75 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	35546031	        33.88 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	37246501	        32.95 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	35560077	        33.87 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	36181950	        32.87 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	36546043	        33.90 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	37210167	        33.29 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=0%/lag=0                        	36704402	        34.27 ns/op	         0 late/op	      16 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22021378	        54.10 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22599986	        53.22 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22825729	        52.59 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22643485	        53.39 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22710927	        52.82 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22584267	        53.36 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22820286	        52.70 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22474575	        53.49 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22766204	        52.76 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=600                     	22668400	        53.45 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19085587	        63.00 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19278463	        62.26 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19043260	        62.38 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19096027	        62.41 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19049734	        62.55 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19414804	        63.27 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19033456	        62.32 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19458894	        63.89 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19432096	        63.09 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreSlidingKeys/buckets=10800/ooo=30%/lag=5400                    	19071925	        62.58 ns/op	         0 late/op	       6 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	67023660	        17.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	67016331	        17.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	66982660	        17.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	67022877	        17.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	67082360	        17.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	67056273	        17.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	66775020	        17.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	66898797	        17.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	66830649	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket                                              	66491048	        18.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	45577046	        26.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	47398434	        25.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	47612514	        25.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46199676	        26.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46231268	        25.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46594400	        25.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	47208936	        25.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46426302	        26.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46824699	        25.69 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100                          	46644360	        25.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	46340172	        26.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	46646172	        25.40 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	48441300	        24.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	48324012	        24.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	49211588	        24.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	48892365	        24.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	49695698	        24.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	48109126	        25.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	40486114	        26.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000                         	46567504	        25.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43209116	        28.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	41614165	        27.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43240905	        27.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	41933115	        27.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43495989	        27.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43042312	        28.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43223512	        27.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	42742208	        27.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43379569	        27.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000                        	43341378	        28.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	65292054	        18.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	66446870	        18.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	65043586	        18.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	64874068	        18.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	67048316	        17.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	67021945	        17.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	66784310	        18.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	66559892	        18.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	65873739	        18.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos                                                   	65536167	        18.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	66055502	        18.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	66207199	        18.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	65869372	        18.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	63851863	        18.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	66198068	        18.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	65967745	        18.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	64032729	        18.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	63999572	        18.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	65898610	        18.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyWindows/window=3h0m0s                                   	66200806	        18.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	134011174	         8.966 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	134304522	         8.920 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	139192270	         8.613 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	138480019	         8.661 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	138381290	         8.656 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	137584857	         8.774 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	136187179	         8.829 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	136082148	         8.766 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	137614467	         8.763 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject                                                  	134588469	         8.914 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	42418314	        27.28 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	45595447	        27.71 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	43735165	        27.62 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	45611840	        27.53 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	43823008	        28.01 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	44205068	        27.89 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	43379766	        27.39 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	45417843	        27.55 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	43983903	        27.82 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off                                   	43787629	        27.40 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	42861224	        28.89 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41281148	        29.04 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	42114928	        28.90 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41032070	        29.22 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41693931	        29.06 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41456384	        29.11 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41091608	        29.23 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	40745760	        28.44 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	41715067	        28.35 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on                                    	43352860	        28.58 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	19143805	        62.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18826470	        63.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18708672	        63.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18655917	        63.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18618843	        64.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	19212936	        64.64 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18506904	        64.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18625129	        65.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	19009687	        64.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=1000                                 	18577420	        64.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35366061	        33.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35479166	        33.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35085880	        33.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35051079	        33.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	36952970	        33.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	37298307	        33.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35355903	        33.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35290051	        33.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35443971	        33.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=10000                                	35108421	        33.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31360178	        38.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31042794	        38.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	30980829	        39.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31416854	        38.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31240165	        38.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	30911612	        38.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31193152	        38.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31091248	        38.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	31194204	        38.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000                               	30999508	        38.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	34256251	        35.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	33813349	        35.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	31799548	        36.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	35202973	        34.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	34990458	        34.06 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	34873818	        34.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	34454847	        34.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	34012935	        35.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	31002020	        38.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=9                        	28433974	        41.53 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	15124738	        71.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	13266007	        78.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	14270614	        82.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	15445974	        77.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	13755958	        78.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	12438374	        82.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	16304262	        71.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	15337773	        75.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	13691538	        75.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/keylen=36                       	14747336	        73.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	52644951	        20.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	54587014	        19.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	63131451	        18.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	67140848	        18.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	63808573	        18.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	66171147	        18.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	64721138	        18.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	67005258	        18.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	66334378	        18.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=false/hotkey                          	63523431	        18.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28646793	        41.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28810369	        41.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28727647	        41.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28722422	        41.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28579939	        41.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	29196750	        41.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	29050910	        41.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28610492	        41.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	28437160	        42.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=9                         	23903568	        41.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	24704425	        41.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28524596	        41.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28601766	        41.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28328834	        42.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28584997	        41.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28379827	        42.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28418530	        42.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28579920	        41.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28652103	        41.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/keylen=36                        	28794747	        41.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43570544	        27.97 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	41198062	        27.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	42945652	        28.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43750646	        28.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43308595	        27.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43094095	        27.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43003430	        27.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43708681	        28.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	41786185	        28.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFingerprint/fingerprint=true/hotkey                           	43964966	        27.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	37481892	        29.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	41990769	        29.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	40607990	        29.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	40487424	        28.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	41471608	        29.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	40386872	        29.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	41525665	        29.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	41944720	        29.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	40358348	        29.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=false                                   	40927868	        29.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	28923909	        39.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30825249	        39.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30497683	        39.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30288879	        39.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30907454	        38.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30490966	        39.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30753294	        39.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30622921	        39.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30942222	        39.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetFingerprint/fingerprint=true                                    	30291205	        39.11 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mresti/slidingcache	1004.577s

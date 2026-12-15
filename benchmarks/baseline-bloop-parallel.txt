@@ -1,0 +1,67 @@
+# parallel -cpu=4 | commit 7a20e3c (test/bench-b-loop) | load { 6.32 3.77 3.38 }
+goos: darwin
+goarch: arm64
+pkg: github.com/mresti/slidingcache
+cpu: Apple M2
+BenchmarkParallelGet-4           	87683244	        15.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	91515435	        12.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	90432381	        13.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	91203310	        13.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	84705384	        13.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	86611075	        13.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	91316667	        13.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	86775217	        13.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	92292148	        12.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelGet-4           	90870938	        13.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	90067545	        13.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	84437173	        13.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	86581384	        13.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	89556134	        13.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	75909729	        13.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	87397728	        13.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	87543046	        13.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	88186388	        13.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	81731341	        13.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelMixed-4         	86338183	        13.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	78164652	        17.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	81308403	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	89063664	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	87797688	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	88055768	        17.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	89035848	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	86726479	        17.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	80441528	        17.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	87084194	        17.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStore-4         	87383546	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	79160460	        17.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	81418773	        17.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	79116541	        17.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	83548712	        17.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	86085729	        17.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	85336402	        17.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	85372885	        17.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	81589929	        17.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	72717536	        13.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=16-4         	81938389	        17.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	80897284	        14.79 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	76885496	        13.40 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	77442046	        13.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	79112186	        14.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	78826147	        14.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	80158756	        13.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	80646288	        13.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	75722520	        14.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	77938312	        13.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=64-4         	78334734	        13.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	80352882	        13.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	80538939	        13.79 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	79344744	        13.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	83205248	        13.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	79764693	        13.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	82327112	        13.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	77883302	        13.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	81426543	        14.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	82942621	        13.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParallelStoreShards/shards=256-4        	78859170	        14.18 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/mresti/slidingcache	94.250s

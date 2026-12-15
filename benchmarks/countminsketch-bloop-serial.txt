@@ -1,0 +1,637 @@
+# go go1.27.5 | Apple M2 | 8 cores | commit 7a20e3c (test/bench-b-loop) | 2026-12-15T23:31Z | load { 4.75 5.37 4.37 }
+goos: darwin
+goarch: arm64
+pkg: github.com/mresti/slidingcache/countminsketch
+cpu: Apple M2
+BenchmarkStoreSingleKey/impl=exact        	44020449	        26.93 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	46889040	        26.43 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	47031696	        26.30 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	45751903	        26.33 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	46454158	        26.32 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	47205606	        26.37 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	45569979	        25.75 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	47177460	        25.90 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	44990368	        26.37 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=exact        	45927446	        27.18 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3209284	       360.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3446460	       346.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3459710	       346.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3462795	       347.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3467197	       346.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3456066	       348.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3447356	       348.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3454849	       347.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3451741	       347.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSingleKey/impl=sketch       	 3457994	       347.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34685959	        34.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34832769	        34.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34933351	        34.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34858850	        34.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34768992	        34.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	35107641	        33.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	35693325	        33.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34754002	        34.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34772463	        34.43 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=exact         	34540731	        34.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1566226	       765.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1576630	       767.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1542510	       779.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1540088	       778.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1541416	       779.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1541366	       779.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1537792	       780.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1538000	       781.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1537353	       781.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreManyKeys/impl=sketch        	 1565923	       763.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	74036749	        16.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	74331595	        16.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	71747269	        16.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	70458198	        16.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	74244790	        16.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	73590849	        16.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	70944345	        16.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	74499650	        16.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	73958989	        16.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=exact                	73936582	        16.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	70316791	        16.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	72089571	        16.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	69540021	        16.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	73004912	        16.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	71971928	        16.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	70490100	        16.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	72376536	        16.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	71742267	        16.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	72334910	        16.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHit/impl=sketch               	70994716	        16.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	78787760	        15.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	81188506	        15.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	77888150	        15.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	77780869	        15.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	80221056	        15.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	81555901	        15.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	79689872	        15.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	76973035	        15.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	79567903	        15.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=exact               	76988670	        15.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	73424808	        16.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	73776158	        16.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	72285890	        16.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	73970956	        16.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	68631726	        16.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	72606446	        16.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	71948557	        16.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	70210510	        16.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	68490054	        16.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetMiss/impl=sketch              	70887073	        16.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	19758669	        60.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20792197	        58.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20322793	        58.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20369392	        59.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20562072	        58.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20281561	        59.43 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20509255	        58.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	21062161	        57.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20807624	        57.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=exact         	20927965	        58.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1662126	       720.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1686931	       720.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1632800	       734.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1677207	       713.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1623039	       743.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1630533	       736.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1623607	       740.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1659442	       725.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1669382	       728.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=1000/impl=sketch        	 1633470	       735.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34631410	        34.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34660688	        34.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34693329	        34.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34642530	        34.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34627762	        34.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34263536	        34.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34609406	        34.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34689343	        34.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34600989	        34.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=exact       	34488748	        34.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1539922	       780.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1541396	       779.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1531515	       783.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1537308	       781.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1537944	       779.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1539255	       780.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1539145	       779.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1545412	       777.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1548806	       775.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyState/keys=100000/impl=sketch      	 1548796	       776.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	158935134	         7.534 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	157531058	         7.586 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	158955020	         7.549 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	159053762	         7.538 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	159067045	         7.543 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	158916261	         7.546 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	159377815	         7.529 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	159142600	         7.540 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	159006246	         7.534 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=exact                    	158905011	         7.542 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	146294125	         8.244 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	147418057	         8.102 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	151592997	         7.924 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	148431273	         8.108 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	144595872	         8.322 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	144943990	         8.270 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	146040128	         8.189 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	145365842	         8.250 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	147924829	         8.117 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreLateReject/impl=sketch                   	145829842	         8.242 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	38107989	        29.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	38442954	        29.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	38459944	        29.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	38536263	        29.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	37603212	        29.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	38135491	        29.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	39214458	        29.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	37946812	        29.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	37761379	        29.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=exact                     	37893638	        29.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	68866732	        17.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	63603675	        17.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	64448270	        17.43 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	70377966	        17.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	69402103	        17.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	66289644	        17.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	70908889	        17.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	69233598	        17.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	67548393	        17.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetHitManyKeys/impl=sketch                    	64730734	        17.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	19111488	        57.78 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20108192	        57.32 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20378761	        56.94 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20712152	        57.38 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20120835	        57.56 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20204953	        57.33 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20312946	        57.08 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20030656	        57.27 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20404056	        57.22 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=exact                    	20547211	        57.16 ns/op	       5 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4957142	       241.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4978123	       241.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4984364	       241.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4976917	       241.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4994010	       241.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4980207	       241.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4968630	       241.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4940341	       242.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4992976	       240.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreOutOfOrder/impl=sketch                   	 4977085	       241.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67317400	        18.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	65717864	        18.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67207752	        18.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67419991	        18.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67271172	        18.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67355344	        18.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	63522590	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	65062396	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67414627	        18.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=exact              	67393959	        18.13 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	58987381	        20.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	57366860	        20.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	55773744	        20.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	57090183	        20.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	58798190	        20.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	58797828	        20.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	56640843	        20.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	56463169	        20.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	58520644	        20.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeySameBucket/impl=sketch             	57020442	        20.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	43923663	        26.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	43714520	        26.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	44154780	        26.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	44055626	        26.70 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	44826855	        26.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	44642096	        26.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	46830181	        26.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	46938181	        26.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	46355013	        26.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=exact         	45724809	        26.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	49330441	        24.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	49568767	        24.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	48849078	        24.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	47715140	        24.64 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	49565186	        24.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	49009429	        24.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	49189651	        24.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	50152634	        24.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	47504918	        24.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=100/impl=sketch        	48284475	        24.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	47042756	        24.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	45989786	        25.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	47174522	        26.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	47404519	        25.67 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	47459436	        25.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	45620943	        25.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	44562175	        25.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	48895770	        24.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	48152401	        24.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=exact        	44110957	        24.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	46884004	        25.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47258978	        25.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47184802	        25.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47279692	        25.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	46827212	        25.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47374732	        25.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	46968799	        25.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47139777	        25.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	46923037	        25.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=1000/impl=sketch       	47362110	        25.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	41262991	        27.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42528747	        27.81 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42640070	        27.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42505899	        27.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42582572	        27.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42719892	        27.69 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42797532	        27.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42475934	        27.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	43013192	        27.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=exact       	42835215	        27.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47375355	        25.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47544210	        24.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47377615	        25.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47302212	        25.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47182716	        25.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47188515	        25.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47709211	        25.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47489566	        25.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47228985	        25.21 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreMediumCardinalitySameBucket/keys=10000/impl=sketch      	47254171	        25.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	62496607	        18.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	62406283	        18.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	65995710	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66126330	        18.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66115552	        18.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66008114	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66060345	        18.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66194724	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	65999186	        18.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=exact                                  	66151843	        18.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57385377	        20.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57479750	        20.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57231658	        20.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57452347	        20.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	58357480	        20.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57058287	        20.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57577890	        20.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	58051641	        20.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	58219809	        20.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHotKeyNanos/impl=sketch                                 	57717858	        20.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	151755150	         7.890 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	151967848	         7.931 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	131781128	         9.101 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	131646243	         9.108 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	131910549	         9.098 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	132364510	         9.071 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	132370831	         9.069 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	132252171	         9.067 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	132363817	         9.075 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=exact                                 	132252074	         9.080 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123463590	         9.721 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123471864	         9.718 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123492771	         9.716 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123493004	         9.716 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123476283	         9.718 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123470026	         9.722 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	122415788	         9.786 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123486279	         9.716 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123475341	         9.717 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreFutureReject/impl=sketch                                	123461684	         9.718 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	43858245	        26.93 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	44784891	        26.68 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45033562	        26.70 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45138517	        26.81 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45391000	        26.75 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45059984	        26.64 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45509492	        26.68 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	44982147	        26.67 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	44925381	        26.72 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=exact                  	45570988	        26.69 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3521834	       341.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3541558	       339.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3551296	       338.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3554863	       338.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3551802	       338.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3524234	       341.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3541765	       339.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3550958	       339.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3548739	       338.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=off/impl=sketch                 	 3542491	       339.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	40948468	        28.76 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42078871	        28.28 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42462970	        28.28 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	43027460	        28.24 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42607836	        28.26 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42723187	        28.30 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42869838	        28.24 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42602856	        28.35 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	42816428	        28.25 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=exact                   	43048040	        28.24 ns/op	      17 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3520424	       341.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3523833	       341.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3509592	       343.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3522724	       341.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3515118	       342.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3508880	       342.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3521888	       341.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3515200	       343.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3524624	       341.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreAdvancingHighWater/skew=on/impl=sketch                  	 3521275	       343.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	32751139	        36.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	32860768	        36.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33068792	        36.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33115102	        36.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33194436	        36.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33185616	        36.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33213787	        36.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33159368	        36.06 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33153056	        36.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=exact              	33255612	        35.96 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590961	       755.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590573	       755.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1593762	       753.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1592079	       754.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1591131	       754.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590260	       755.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1591058	       754.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590759	       754.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590523	       755.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreSteadyStateWithSkew/keys=100000/impl=sketch             	 1590963	       754.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	18814908	        62.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	19006200	        62.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	18963237	        62.58 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	19097433	        62.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	19011218	        62.67 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	18901767	        62.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	18915832	        62.66 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	19008682	        62.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	18961414	        62.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=exact                                        	19018122	        62.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33867211	        35.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33851050	        35.43 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33537585	        35.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33835142	        35.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33807776	        35.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33828187	        35.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33786556	        35.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33651267	        35.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33840469	        35.46 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDense/impl=sketch                                       	33828027	        35.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35559452	        33.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35399150	        33.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35499476	        33.69 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35555678	        33.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35575693	        33.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35551641	        33.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35569006	        33.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35546305	        33.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35659964	        33.53 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=exact                             	35750938	        33.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1595226	       752.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1591314	       754.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1594923	       752.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1595157	       752.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1594794	       752.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1591984	       753.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1596733	       751.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1583713	       756.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1595893	       752.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1/impl=sketch                            	 1591561	       754.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	31785868	        33.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	31608891	        33.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	32945912	        33.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33075732	        33.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33116961	        33.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33183393	        33.50 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33085498	        33.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33131284	        33.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33130866	        33.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=exact                            	33024453	        33.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2562886	       469.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2550176	       470.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2543300	       471.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2573982	       466.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2545969	       471.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2557102	       469.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2551464	       472.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2571960	       466.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2542570	       472.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10/impl=sketch                           	 2551060	       471.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16065000	        73.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	15832021	        73.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16343299	        73.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16289647	        73.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16334576	        73.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16269889	        73.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16283347	        73.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16220836	        73.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16215758	        73.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=exact                            	16299660	        73.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4237362	       282.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4273227	       281.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4272793	       280.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4265342	       281.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4258230	       281.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4267161	       281.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4173938	       287.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4261616	       281.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4157214	       288.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=30/impl=sketch                           	 4257013	       281.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17443983	        68.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17339150	        67.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17669036	        67.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17553600	        68.09 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17569417	        68.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17662360	        67.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17566405	        67.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17526370	        68.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17618719	        67.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=exact                           	17635658	        67.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	10114617	       118.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9827955	       122.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9738355	       123.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9923413	       120.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9686851	       123.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9961395	       120.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9944438	       120.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9946447	       120.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9291040	       128.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=100/impl=sketch                          	 9958009	       120.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17477668	        67.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17567659	        67.48 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17452186	        67.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17780707	        67.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17712601	        67.76 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17712775	        67.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17681370	        67.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17657368	        67.81 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17697602	        67.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=exact                           	17732842	        67.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20940078	        57.11 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20970481	        57.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20930368	        57.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20959615	        57.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20875720	        57.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20910720	        57.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20925685	        57.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20916717	        57.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20676583	        57.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=300/impl=sketch                          	20864515	        57.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18469683	        63.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18723109	        63.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18603894	        63.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18716343	        63.90 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18573334	        64.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18563218	        63.72 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18698894	        63.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18733839	        63.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18583174	        63.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=exact                          	18670310	        63.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34280287	        34.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34125526	        35.06 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34124395	        35.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34338898	        34.92 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34330179	        35.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	33699818	        35.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34237780	        35.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34035753	        34.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34376115	        34.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=1000/impl=sketch                         	34276450	        35.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34019109	        60.63 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34897542	        60.50 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	33936411	        59.86 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	33857377	        59.85 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	33998347	        59.95 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34005291	        60.00 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34013002	        59.64 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34018989	        59.55 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34031288	        59.75 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=exact                         	34124436	        59.53 ns/op	       7 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	44152681	        26.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	44883932	        26.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	44968029	        26.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45208878	        26.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45284655	        26.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45276541	        26.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45248798	        26.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45073596	        26.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	45365546	        26.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreDensity/events=10000/impl=sketch                        	44988542	        26.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	34531670	        33.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35082846	        34.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35142864	        34.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35004516	        34.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35238624	        34.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35150542	        34.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35175487	        34.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35059272	        34.18 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35206489	        34.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=dense                  	35206359	        34.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2667073	       449.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2668968	       449.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2665804	       450.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2666319	       451.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2659945	       450.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2665158	       450.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2662444	       450.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2665488	       449.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2667900	       449.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=60/density=sparse                 	 2667100	       449.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34744716	        34.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34712805	        34.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34802910	        34.43 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34755660	        34.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34808882	        34.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34550767	        34.31 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34830478	        34.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34742410	        34.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34808083	        34.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=dense                	34754820	        34.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1656132	       724.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1672308	       717.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1671422	       718.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1663905	       721.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1672216	       717.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1674284	       718.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1665037	       719.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1672353	       717.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1673724	       717.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreWindowBuckets/buckets=1800/density=sparse               	 1672618	       717.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3539395	       338.4 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3538538	       339.2 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3524250	       340.4 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3524655	       355.4 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3540610	       339.4 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3554168	       337.6 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3532803	       340.1 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3539644	       339.5 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3527973	       339.8 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=1                                    	 3542889	       338.2 ns/op	         1.000 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    7714	    144066 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8552	    144757 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8540	    143889 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8502	    144247 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8539	    144498 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8258	    144462 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8514	    143463 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8432	    144894 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8190	    144322 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=quarter                              	    8313	    143989 ns/op	       450.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4131	    293366 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4210	    294233 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4167	    293051 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4257	    292638 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4226	    293525 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4071	    294479 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4215	    293754 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4185	    291351 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4071	    294542 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=half                                 	    4276	    291240 ns/op	       900.0 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2094	    560794 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2142	    559997 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2150	    559722 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2144	    560128 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2138	    559924 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2152	    558901 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2148	    558740 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2149	    559611 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2142	    558810 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkStoreHighWaterJump/jump=window                               	    2142	    558539 ns/op	      1800 expired-slots/op	       0 B/op	       0 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      16	  63172250 ns/op	        98.99 bytes/key	18190100 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62799722 ns/op	        98.99 bytes/key	18190100 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62936817 ns/op	        98.99 bytes/key	18190097 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62818435 ns/op	        98.99 bytes/key	18190096 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62768891 ns/op	        98.99 bytes/key	18190097 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62712113 ns/op	        98.99 bytes/key	18190100 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62292942 ns/op	        98.99 bytes/key	18190094 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62571111 ns/op	        98.99 bytes/key	18190095 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62085609 ns/op	        98.99 bytes/key	18190095 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=exact                                   	      18	  62201178 ns/op	        98.99 bytes/key	18190093 B/op	  500793 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      37	  31717716 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      33	  31530729 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      33	  31518380 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      33	  31495326 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      34	  31505020 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      34	  31466360 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      33	  31509374 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      33	  31529557 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      34	  31558858 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=100000                      	      34	  31515778 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277861948 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277908208 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277751240 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277521386 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277249990 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277039084 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 277968292 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 278122084 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 278106365 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+BenchmarkMemoryFootprint/impl=sketch/keys=1000000                     	       4	 278890740 ns/op	 196409600 estimate-bytes	 196591872 heap-bytes	196591872 B/op	      83 allocs/op
+PASS
+ok  	github.com/mresti/slidingcache/countminsketch	781.140s
