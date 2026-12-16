@@ -72,9 +72,10 @@ func BenchmarkSketchAddHash(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			s := mustBenchSketch(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				s.AddHash(hashes[i%benchKeyCount])
+				i++
 			}
 		})
 	}
@@ -86,9 +87,10 @@ func BenchmarkSketchCountHash(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			s := mustBenchSketch(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				benchSink += s.CountHash(hashes[i%benchKeyCount])
+				i++
 			}
 		})
 	}
@@ -100,9 +102,10 @@ func BenchmarkSketchAdd(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			s := mustBenchSketch(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				s.Add(keys[i%benchKeyCount])
+				i++
 			}
 		})
 	}
@@ -114,9 +117,10 @@ func BenchmarkSketchCount(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			s := mustBenchSketch(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				benchSink += s.Count(keys[i%benchKeyCount])
+				i++
 			}
 		})
 	}
@@ -128,10 +132,11 @@ func BenchmarkRingAdd(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			r := mustBenchRing(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				estimate, _ := r.Add((i>>benchSlotShift)%benchSlots, hashes[i%benchKeyCount])
 				benchSink += estimate
+				i++
 			}
 		})
 	}
@@ -143,9 +148,10 @@ func BenchmarkRingCount(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			r := mustBenchRing(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				benchSink += r.Count(hashes[i%benchKeyCount])
+				i++
 			}
 		})
 	}
@@ -158,9 +164,10 @@ func BenchmarkRingExpire(b *testing.B) {
 		b.Run(benchName(size.width, size.depth), func(b *testing.B) {
 			r := mustBenchRing(b, size.width, size.depth)
 			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			i := 0
+			for b.Loop() {
 				r.Expire(i % benchSlots)
+				i++
 			}
 		})
 	}
@@ -169,8 +176,9 @@ func BenchmarkRingExpire(b *testing.B) {
 func BenchmarkShardOf(b *testing.B) {
 	hashes := benchHashes()
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	i := 0
+	for b.Loop() {
 		benchSink += ShardOf(hashes[i%benchKeyCount], 4)
+		i++
 	}
 }

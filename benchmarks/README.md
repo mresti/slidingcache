@@ -26,6 +26,8 @@ Results saved per PR so they can be compared with benchstat. The extension is
 | `exact-ram-f3-memory.txt` | `^BenchmarkMemoryWorkload$` after F3, incl. `/fingerprint` rows (`FingerprintKeys: true`) |
 | `exact-ram-f5-memory.txt` | `^BenchmarkMemoryWorkload` (fill, sliding, counts mixes) after F5 (compact 2-byte run-digit buckets) |
 | `exact-ram-f6-memory.txt` | `^BenchmarkMemoryWorkload` after F6 (compact words for `FingerprintKeys`), incl. `/fingerprint` rows |
+| `baseline-bloop-{serial,parallel}.txt` | root package baseline after the move to `b.Loop` (see "b.Loop cutover" below) |
+| `countminsketch-bloop-{serial,parallel}.txt` | `./countminsketch` baseline after the move to `b.Loop` |
 
 Generate the post results plus the comparison:
 ```
@@ -241,3 +243,45 @@ Medians, ns/op, sketch arm:
 - Every benchmark of this package runs at depth 5. Other depths take the generic
   path, whose only rows are `RingAdd` at 2719x7 in `internal/countmin` (not
   archived): 16.8 ns before this change and 17.1 after, the cost of one call.
+
+## b.Loop cutover
+
+From commit `7a20e3c` every serial benchmark uses `for b.Loop()` instead of a
+loop to `b.N` (`RunParallel` bodies are unchanged). `b.Loop` runs the benchmark
+function once per measurement, so setup and prewarm run once, and it keeps the
+arguments and results of calls in the loop body alive. Archives taken before
+this commit are kept as they are; compare new changes against the `*-bloop`
+files instead:
+```
+make test-bench-save PR=<name> BASELINE=benchmarks/baseline-bloop
+go test -run '^$' -bench '^Benchmark(Store|Get|Sweep|Memory)' -benchmem -count=10 -cpu=1 ./countminsketch
+go test -run '^$' -bench '^BenchmarkParallel' -benchmem -count=10 -cpu=4 ./countminsketch
+```
+The serial `go test` of `make test-bench-save` does not pass `$(PKG)`, so the
+`./countminsketch` files were produced with the two commands above under the
+same header lines (plus the load average).
+
+The change itself does not move the numbers. An A/B run of the same binaries
+built from `main` and from `7a20e3c`, interleaved, -count=6, put every row
+within 3% but one: `StoreSteadyState/keys=1000/impl=exact` 59.2 / 58.6 ns,
+`StoreDensity/events=100/impl=exact` 70.0 / 70.4, `ParallelStore` -cpu=4 17.6 /
+17.7, and the exception, `StoreSingleKey`, 25.8 / 24.7, bimodal on `b.Loop`
+(23.1 to 26.1).
+
+Comparing these files with older archives mixes in the code changes made since:
+`StoreSteadyState/keys=1000/impl=exact` reads 58.5 ns against 29.4 in
+`countminsketch-depth5`, and `StoreDensity/events=100/impl=exact` 68.0 against
+36.4; the A/B run puts the same figures on `main`, so they come from the
+exact-ram work (F1 to F6), not from `b.Loop`.
+
+Medians, ns/op: `StoreManyKeys` 33.2, `StoreHotKeyNanos` 18.2, `GetHitManyKeys`
+28.3, `ParallelStore` (-cpu=4) 17.7; 0 allocs/op in `Store`/`Get`. On
+`./countminsketch`, sketch / exact: `StoreDense` 35.5 / 62.6, `StoreManyKeys`
+779 / 34.3, `GetHitManyKeys` 17.3 / 29.4, `ParallelStoreDense` 21.1 / 24.6.
+
+Spreads to keep in mind: `StoreFingerprint/fingerprint=false/*` 14% to 21%,
+`ParallelGet` and `ParallelStoreShards/shards=16` 22% to 23% (as in earlier
+archives), `ParallelStore/impl=exact` 17% in `./countminsketch`. One root
+parallel run was discarded: taken under load, its medians read 15% to 20% above
+the A/B run (`ParallelStore` 20.7 against 17.6); the archived one was re-run
+right after. Machine: Apple M2 (8 cores), go1.27.5.
