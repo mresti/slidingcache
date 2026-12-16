@@ -10,7 +10,7 @@ func fnv1a(s string) uint64 {
 		prime  = 1099511628211
 	)
 	h := uint64(offset)
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		h ^= uint64(s[i])
 		h *= prime
 	}

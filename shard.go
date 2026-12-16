@@ -172,9 +172,7 @@ func (s *shard[W, K]) sweep(cutoff int64) {
 }
 
 func (s *shard[W, K]) trackPeak() {
-	if len(s.keys) > s.peak {
-		s.peak = len(s.keys)
-	}
+	s.peak = max(s.peak, len(s.keys))
 }
 
 // compactIfSparse rebuilds the shard map into a right-sized one when the live
