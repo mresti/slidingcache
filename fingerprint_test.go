@@ -291,10 +291,8 @@ func TestFingerprintKeysUnderConcurrency(t *testing.T) {
 	c := newFingerprintTestCache(t, secondsConfig())
 
 	var wg sync.WaitGroup
-	for w := range workers {
-		wg.Add(1)
-		go func(worker int) {
-			defer wg.Done()
+	for worker := range workers {
+		wg.Go(func() {
 			for i := range perWorker {
 				key := fmt.Sprintf("key-%d", (worker+i)%keys)
 				if got := c.Store(1000, key); got < 1 {
@@ -303,7 +301,7 @@ func TestFingerprintKeysUnderConcurrency(t *testing.T) {
 				}
 				c.Get(1000, key)
 			}
-		}(w)
+		})
 	}
 	wg.Wait()
 
